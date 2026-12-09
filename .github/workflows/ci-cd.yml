@@ -1,0 +1,73 @@
+name: STR CI/CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: str-production
+  cancel-in-progress: false
+
+jobs:
+  build-test-publish:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Configure image name
+        run: |
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            --platform linux/amd64 \
+            -t "$IMAGE:$GITHUB_SHA" \
+            -t "$IMAGE:latest" .
+
+      - name: Start container
+        run: |
+          docker run -d \
+            --name str-test \
+            -p 8080:8080 \
+            "$IMAGE:$GITHUB_SHA"
+
+      - name: Check API health
+        run: |
+          curl --fail --silent --show-error \
+            --retry 15 \
+            --retry-connrefused \
+            --retry-delay 2 \
+            http://localhost:8080/api/health
+
+      - name: Test frontend
+        run: |
+          curl --fail --silent --show-error \
+            http://localhost:8080/
+
+      - name: Container logs on failure
+        if: failure()
+        run: docker logs str-test || true
+
+      - name: Stop test container
+        if: always()
+        run: docker rm -f str-test || true
+
+      - name: Authenticate with GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io \
+            -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Publish Docker image
+        run: |
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:latest"

@@ -1,0 +1,9 @@
+.git
+backend/.venv
+**/__pycache__
+frontend/.angular
+frontend/node_modules
+frontend/dist
+data
+documents
+conversation-transcript.txt
