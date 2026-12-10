@@ -23,18 +23,30 @@ On first startup with an empty domain database, Ready Room initializes a fiction
 
 | Resource | Endpoints |
 | --- | --- |
-| Commitments | `GET` and `POST /api/commitments`, `GET` and `PATCH /api/commitments/{id}`, `PATCH /api/commitments/{id}/progress`, `POST /api/commitments/{id}/complete`, `POST /api/commitments/{id}/cancel` |
+| Commitments | `GET` and `POST /api/commitments`, `GET` and `PATCH /api/commitments/{id}`, `PATCH /api/commitments/{id}/progress`, `POST /api/commitments/{id}/complete`, `POST /api/commitments/{id}/cancel`, `POST /api/commitments/{id}/obe` |
 | Recurrences | `GET` and `POST /api/recurrences`, `GET` and `PATCH /api/recurrences/{id}`, `POST /api/recurrences/{id}/generate` |
 | Captures | `POST /api/captures`, `GET /api/captures/{id}` |
 | Preferences | `GET` and `PATCH /api/preferences` |
 
 Docker exposes the OpenAPI UI at `/api/docs`. In standalone FastAPI development, omit `/api` from the endpoints above. Commitment lists accept `status`, `commitment_type`, `search`, `from_at`, and `to_at`. Date filters include overlapping fixed intervals and flexible deadlines within the bounds. Undated work appears in unbounded lists. Results sort by start or deadline, with undated work last and ID breaking ties.
 
-Fixed commitments require a start and end. Flexible commitments require an effort estimate and may be undated. Progress changes only on explicit updates, and remaining effort is calculated from progress. Completion and cancellation retain records and are terminal for progress. Captures retain the original source text and may link to more than one commitment.
+Fixed commitments require a start and end. Flexible commitments require an effort estimate and may be undated. Progress changes only on explicit updates, and remaining effort is calculated from progress. Completion, cancellation, and OBE (Overcome by Events) retain records and are terminal for progress. Marking an open or in-progress commitment OBE preserves its progress, deadline, and capture link without setting a completion timestamp. Use `status=OBE` to find these records. Captures retain the original source text and may link to more than one commitment.
 
 API timestamps require a UTC offset and are returned in UTC. SQLite stores UTC instants without an offset. Preferences and recurrence times use local wall time in the configured IANA timezone. Defaults are `America/Denver`, Monday–Friday (weekday values `0`–`4`), 08:00–17:00, and a 20% capacity reserve. These are demonstration settings. For daylight saving transitions, recurrence times use the first occurrence of a repeated local time and move forward across a skipped local time.
 
 Daily, weekly, monthly, and quarterly recurrences generate from their anchor within the next 30 local calendar dates, including today. Monthly and quarterly patterns clamp to the last day of shorter months, then return to the anchor day when possible. A fixed occurrence starts at `local_time` and has the configured duration in elapsed minutes. A flexible occurrence is due at `local_time`. Set `active` through `PATCH` to pause or resume generation. Edits, reactivation, and timezone changes apply to newly generated dates. Existing occurrences and their histories are retained, and days outside the rolling window are not backfilled.
+
+## Capacity-aware Scan
+
+`GET /api/scan` returns a fresh assessment at the server's current time. It generates relevant recurring occurrences first. The response includes the evaluation time and timezone, the inclusive 30-local-day horizon, daily working and occupied minutes, capacity reserved and allocated, workload totals, counts by classification, and commitment summaries. Each summary includes a classification and explanation, relevant times, and attention or recovery dates and effort figures where applicable. A flag distinguishes a fixed interval in progress from a future one. The response also identifies high-importance overdue commitments while retaining the entire list.
+
+Scan subtracts elapsed time and merged fixed intervals from working periods, then applies the configured reserve. Completed fixed appointments still occupy their scheduled time. Cancelled and OBE appointments release it. Dated flexible work uses confirmed progress, gets capacity in deadline order, and allocates backward up to the exact deadline. Equal deadlines favor higher importance, then lower ID. The earliest allocated local date is the attention date.
+
+Overdue work gets an illustrative allocation from capacity left after future deadlines, with higher importance and then older deadlines first. Undated work is tracked separately and gets a `REVIEW` classification seven local calendar days after its last meaningful update or creation. Work outside the window gets `OUTSIDE_HORIZON` and is excluded from the shortfall estimate. Calculations assume divisible work and estimate feasibility under the current allocation heuristic.
+
+In the seeded example evaluated Monday, December 7 at 08:00 Denver time, the 240-minute Friday report can start Thursday. Adding a fixed Thursday 10:00–17:00 appointment moves its attention date to Wednesday. An additional large item due Thursday leaves 48 minutes for the Friday report and a 192-minute shortfall. Confirming 50% progress reduces the shortfall to 72 minutes. Marking the obsolete Thursday item OBE restores enough capacity for the remaining report work to start Thursday.
+
+Migration `0004_attention_disposition` preserves existing commitments and tracks meaningful user updates. Downgrading to `0003` is blocked while OBE records exist because the earlier schema cannot retain that disposition.
 
 ## Angular development
 

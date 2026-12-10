@@ -73,6 +73,11 @@ def cancel_commitment(commitment_id: int, service: Service) -> CommitmentRead:
     return service.cancel_commitment(commitment_id)
 
 
+@commitments.post("/{commitment_id}/obe")
+def mark_commitment_obe(commitment_id: int, service: Service) -> CommitmentRead:
+    return service.mark_commitment_obe(commitment_id)
+
+
 @recurrences.post("", status_code=status.HTTP_201_CREATED)
 def create_recurrence(data: RecurrenceCreate, service: Service) -> RecurrenceRead:
     return service.create_recurrence(data)

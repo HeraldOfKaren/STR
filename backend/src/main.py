@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from .api.counter import router as counter_router
 from .api.dependencies import database_lifespan
 from .api.ready_room import register_ready_room
+from .api.scan import router as scan_router
 
 
 class Item(BaseModel):
@@ -21,6 +22,7 @@ class VersionResponse(BaseModel):
 app = FastAPI(lifespan=database_lifespan)
 app.include_router(counter_router)
 register_ready_room(app)
+app.include_router(scan_router)
 
 
 @app.get("/")

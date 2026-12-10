@@ -93,14 +93,23 @@ class ReadyRoomService:
                 CommitmentRead.model_validate(item) for item in self.repository.commitments(filters)
             ]
 
+    def scan_snapshot(self, as_of: datetime) -> tuple[PreferencesRead, list[CommitmentRead]]:
+        with self._write() as preferences:
+            self._generate(preferences, as_of)
+            return PreferencesRead.model_validate(preferences), [
+                CommitmentRead.model_validate(item)
+                for item in self.repository.commitments(CommitmentFilters())
+            ]
+
     def edit_commitment(self, commitment_id: int, patch: CommitmentPatch) -> CommitmentRead:
         with self._write():
             item = self._get(Commitment, commitment_id)
             values = merged_values(CommitmentCreate, item, patch)
             self._validate_capture(values["capture_id"])
-            for field, value in values.items():
-                setattr(item, field, value)
-            item.updated_at = self.clock()
+            if any(getattr(item, field) != value for field, value in values.items()):
+                for field, value in values.items():
+                    setattr(item, field, value)
+                item.last_user_update_at = item.updated_at = self.clock()
             return CommitmentRead.model_validate(item)
 
     def update_progress(self, commitment_id: int, percent: int) -> CommitmentRead:
@@ -110,11 +119,15 @@ class ReadyRoomService:
             item = self._get(Commitment, commitment_id)
             if item.status == CommitmentStatus.COMPLETED and percent == 100:
                 return CommitmentRead.model_validate(item)
-            if item.status in (CommitmentStatus.CANCELLED, CommitmentStatus.COMPLETED):
+            if item.status in (
+                CommitmentStatus.CANCELLED,
+                CommitmentStatus.COMPLETED,
+                CommitmentStatus.OBE,
+            ):
                 raise InvalidChange("Progress cannot be changed on a closed commitment")
             now = self.clock()
             item.percent_complete = percent
-            item.progress_updated_at = item.updated_at = now
+            item.progress_updated_at = item.last_user_update_at = item.updated_at = now
             if percent == 100:
                 item.status = CommitmentStatus.COMPLETED
                 item.completed_at = now
@@ -123,13 +136,23 @@ class ReadyRoomService:
             return CommitmentRead.model_validate(item)
 
     def cancel_commitment(self, commitment_id: int) -> CommitmentRead:
+        return self._close_commitment(commitment_id, CommitmentStatus.CANCELLED)
+
+    def mark_commitment_obe(self, commitment_id: int) -> CommitmentRead:
+        return self._close_commitment(commitment_id, CommitmentStatus.OBE)
+
+    def _close_commitment(
+        self, commitment_id: int, disposition: CommitmentStatus
+    ) -> CommitmentRead:
         with self._write():
             item = self._get(Commitment, commitment_id)
-            if item.status == CommitmentStatus.COMPLETED:
-                raise InvalidChange("Completed commitments cannot be cancelled")
-            if item.status != CommitmentStatus.CANCELLED:
-                item.status = CommitmentStatus.CANCELLED
-                item.updated_at = self.clock()
+            if item.status != disposition:
+                if item.status not in (CommitmentStatus.OPEN, CommitmentStatus.IN_PROGRESS):
+                    raise InvalidChange(
+                        "A closed commitment cannot be given a different disposition"
+                    )
+                item.status = disposition
+                item.last_user_update_at = item.updated_at = self.clock()
             return CommitmentRead.model_validate(item)
 
     def create_recurrence(self, data: RecurrenceCreate) -> RecurrenceRead:

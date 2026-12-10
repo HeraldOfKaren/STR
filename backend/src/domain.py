@@ -18,6 +18,7 @@ class CommitmentStatus(StrEnum):
     IN_PROGRESS = "IN_PROGRESS"
     COMPLETED = "COMPLETED"
     CANCELLED = "CANCELLED"
+    OBE = "OBE"
 
 
 class SourceType(StrEnum):
@@ -35,6 +36,10 @@ class Frequency(StrEnum):
 
 def utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def remaining_effort(estimated_minutes: int, percent_complete: int) -> int:
+    return (estimated_minutes * (100 - percent_complete) + 99) // 100
 
 
 class NotFound(Exception):

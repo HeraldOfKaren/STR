@@ -15,7 +15,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
 
 from .database.base import Base
-from .domain import CommitmentStatus, CommitmentType, Frequency, Importance, SourceType, utc_now
+from .domain import (
+    CommitmentStatus,
+    CommitmentType,
+    Frequency,
+    Importance,
+    SourceType,
+    remaining_effort,
+    utc_now,
+)
 
 
 class DemoCounter(Base):
@@ -106,7 +114,7 @@ class Commitment(Base):
             "(status = 'COMPLETED' AND percent_complete = 100 AND completed_at IS NOT NULL) OR "
             "(completed_at IS NULL AND ((status = 'OPEN' AND percent_complete = 0) OR "
             "(status = 'IN_PROGRESS' AND percent_complete BETWEEN 1 AND 99) OR "
-            "(status = 'CANCELLED' AND percent_complete < 100)))",
+            "(status IN ('CANCELLED', 'OBE') AND percent_complete < 100)))",
             name="ck_commitment_status_progress",
         ),
         CheckConstraint(
@@ -129,6 +137,7 @@ class Commitment(Base):
     estimated_effort_minutes: Mapped[int | None]
     percent_complete: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     progress_updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    last_user_update_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     importance: Mapped[Importance] = mapped_column(
         Enum(Importance, native_enum=False, create_constraint=True)
     )
@@ -149,7 +158,7 @@ class Commitment(Base):
             self.commitment_type == CommitmentType.FLEXIBLE
             and self.estimated_effort_minutes is not None
         ):
-            return (self.estimated_effort_minutes * (100 - self.percent_complete) + 99) // 100
+            return remaining_effort(self.estimated_effort_minutes, self.percent_complete)
         return None
 
 

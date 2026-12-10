@@ -84,6 +84,7 @@ class CommitmentRead(CommitmentCreate):
     status: CommitmentStatus
     percent_complete: int
     progress_updated_at: datetime | None
+    last_user_update_at: datetime | None
     recurrence_id: int | None
     occurrence_date: date | None
     created_at: datetime
