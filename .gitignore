@@ -3,3 +3,4 @@
 /.coverage
 /coverage/backend/
 __pycache__/
+/conversation-transcript.txt

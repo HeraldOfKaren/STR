@@ -1,8 +1,8 @@
-# STR
+# Ready Room (STR)
 
 ## Database and local development
 
-The backend uses synchronous SQLAlchemy sessions. The application and Alembic share the `DATABASE_URL` setting. Outside Docker, leaving it unset uses `data/str.db` in the repository, regardless of the current working directory. To use a different database, set `DATABASE_URL` before running both Alembic and Uvicorn. For a custom SQLite URL, create the parent directory first. A non-SQLite URL requires a compatible synchronous driver.
+The backend uses SQLite with synchronous SQLAlchemy sessions. The application and Alembic share the `DATABASE_URL` setting. Outside Docker, leaving it unset uses `data/str.db` in the repository, regardless of the current working directory. Create the parent directory for a custom SQLite URL and set `DATABASE_URL` before running both Alembic and Uvicorn.
 
 From the repository root in PowerShell, install the dependencies, apply migrations, and start the standalone API on port `8000`. These commands assume `backend/.venv` already exists.
 
@@ -15,7 +15,26 @@ New-Item -ItemType Directory -Force data | Out-Null
 
 For example, set `$env:DATABASE_URL = 'sqlite:///data/str-dev.db'` from the repository root to use a separate SQLite file. See [Quality checks](#quality-checks) for the backend test command.
 
-Docker defaults to `DATABASE_URL=sqlite:////data/str.db`. The container applies `alembic upgrade head` as UID/GID `10001` before starting Uvicorn. The `/data` mount must allow that user to write the database and its WAL sidecar files. Mount persistent storage there to retain the database across container replacements. The initial revision records the migration version and creates no application tables.
+Docker defaults to `DATABASE_URL=sqlite:////data/str.db`. The container applies `alembic upgrade head` as UID/GID `10001` before starting Uvicorn. The `/data` mount must allow that user to write the database and its WAL sidecar files. Mount persistent storage there to retain the database across container replacements.
+
+## Ready Room domain API
+
+On first startup with an empty domain database, Ready Room initializes a fictional administrative workload for Maverick. It includes recurring briefs, reports and paperwork, linked source notes, fixed appointments, and historical completions. A database marker keeps startup from reseeding. An existing workload is preserved. Demonstration dates are relative to the first initialization in the user's timezone.
+
+| Resource | Endpoints |
+| --- | --- |
+| Commitments | `GET` and `POST /api/commitments`, `GET` and `PATCH /api/commitments/{id}`, `PATCH /api/commitments/{id}/progress`, `POST /api/commitments/{id}/complete`, `POST /api/commitments/{id}/cancel` |
+| Recurrences | `GET` and `POST /api/recurrences`, `GET` and `PATCH /api/recurrences/{id}`, `POST /api/recurrences/{id}/generate` |
+| Captures | `POST /api/captures`, `GET /api/captures/{id}` |
+| Preferences | `GET` and `PATCH /api/preferences` |
+
+Docker exposes the OpenAPI UI at `/api/docs`. In standalone FastAPI development, omit `/api` from the endpoints above. Commitment lists accept `status`, `commitment_type`, `search`, `from_at`, and `to_at`. Date filters include overlapping fixed intervals and flexible deadlines within the bounds. Undated work appears in unbounded lists. Results sort by start or deadline, with undated work last and ID breaking ties.
+
+Fixed commitments require a start and end. Flexible commitments require an effort estimate and may be undated. Progress changes only on explicit updates, and remaining effort is calculated from progress. Completion and cancellation retain records and are terminal for progress. Captures retain the original source text and may link to more than one commitment.
+
+API timestamps require a UTC offset and are returned in UTC. SQLite stores UTC instants without an offset. Preferences and recurrence times use local wall time in the configured IANA timezone. Defaults are `America/Denver`, Monday–Friday (weekday values `0`–`4`), 08:00–17:00, and a 20% capacity reserve. These are demonstration settings. For daylight saving transitions, recurrence times use the first occurrence of a repeated local time and move forward across a skipped local time.
+
+Daily, weekly, monthly, and quarterly recurrences generate from their anchor within the next 30 local calendar dates, including today. Monthly and quarterly patterns clamp to the last day of shorter months, then return to the anchor day when possible. A fixed occurrence starts at `local_time` and has the configured duration in elapsed minutes. A flexible occurrence is due at `local_time`. Set `active` through `PATCH` to pause or resume generation. Edits, reactivation, and timezone changes apply to newly generated dates. Existing occurrences and their histories are retained, and days outside the rolling window are not backfilled.
 
 ## Angular development
 

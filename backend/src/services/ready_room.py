@@ -1,0 +1,192 @@
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from pydantic import BaseModel, ValidationError
+from sqlalchemy.orm import Session
+
+from ..contracts import (
+    CaptureCreate,
+    CaptureRead,
+    CommitmentCreate,
+    CommitmentFilters,
+    CommitmentPatch,
+    CommitmentRead,
+    PreferencesPatch,
+    PreferencesRead,
+    RecurrenceCreate,
+    RecurrencePatch,
+    RecurrenceRead,
+)
+from ..domain import CommitmentStatus, InvalidChange, InvalidInput, NotFound, utc_now
+from ..models import Capture, Commitment, Preferences, Recurrence
+from ..repositories.ready_room import ReadyRoomRepository
+from .recurrence import generate_occurrences
+from .seed import seed_workload
+
+
+def merged_values(schema: type[BaseModel], record: object, patch: BaseModel) -> dict:
+    values = {field: getattr(record, field) for field in schema.model_fields}
+    values.update(patch.model_dump(exclude_unset=True))
+    try:
+        return schema.model_validate(values).model_dump()
+    except ValidationError as error:
+        raise InvalidInput("; ".join(problem["msg"] for problem in error.errors())) from error
+
+
+class ReadyRoomService:
+    def __init__(self, session: Session, clock: Callable[[], datetime] = utc_now) -> None:
+        self.session = session
+        self.repository = ReadyRoomRepository(session)
+        self.clock = clock
+
+    @contextmanager
+    def _write(self) -> Iterator[Preferences]:
+        with self.session.begin():
+            yield self.repository.ensure_preferences()
+
+    def _get[Record: (Capture, Commitment, Recurrence)](
+        self, model: type[Record], record_id: int
+    ) -> Record:
+        record = self.repository.get(model, record_id)
+        if record is None:
+            raise NotFound(f"{model.__name__} {record_id} was not found")
+        return record
+
+    def _generate(self, preferences: Preferences, now: datetime) -> None:
+        zone = ZoneInfo(preferences.timezone)
+        for recurrence in self.repository.recurrences(active_only=True):
+            generate_occurrences(self.repository, recurrence, now, zone)
+
+    def initialize(self) -> None:
+        with self._write() as preferences:
+            now = self.clock()
+            if not preferences.demo_initialized:
+                if not self.repository.has_workload():
+                    seed_workload(self.repository, now, ZoneInfo(preferences.timezone))
+                preferences.demo_initialized = True
+            self._generate(preferences, now)
+
+    def _validate_capture(self, capture_id: int | None) -> None:
+        if capture_id is not None and self.repository.get(Capture, capture_id) is None:
+            raise InvalidInput(f"Capture {capture_id} was not found")
+
+    def create_commitment(self, data: CommitmentCreate) -> CommitmentRead:
+        with self._write():
+            self._validate_capture(data.capture_id)
+            now = self.clock()
+            commitment = self.repository.add(
+                Commitment(**data.model_dump(), created_at=now, updated_at=now)
+            )
+            return CommitmentRead.model_validate(commitment)
+
+    def get_commitment(self, commitment_id: int) -> CommitmentRead:
+        with self._write() as preferences:
+            self._generate(preferences, self.clock())
+            return CommitmentRead.model_validate(self._get(Commitment, commitment_id))
+
+    def list_commitments(self, filters: CommitmentFilters) -> list[CommitmentRead]:
+        with self._write() as preferences:
+            self._generate(preferences, self.clock())
+            return [
+                CommitmentRead.model_validate(item) for item in self.repository.commitments(filters)
+            ]
+
+    def edit_commitment(self, commitment_id: int, patch: CommitmentPatch) -> CommitmentRead:
+        with self._write():
+            item = self._get(Commitment, commitment_id)
+            values = merged_values(CommitmentCreate, item, patch)
+            self._validate_capture(values["capture_id"])
+            for field, value in values.items():
+                setattr(item, field, value)
+            item.updated_at = self.clock()
+            return CommitmentRead.model_validate(item)
+
+    def update_progress(self, commitment_id: int, percent: int) -> CommitmentRead:
+        if not 0 <= percent <= 100:
+            raise InvalidInput("Progress must be between 0 and 100")
+        with self._write():
+            item = self._get(Commitment, commitment_id)
+            if item.status == CommitmentStatus.COMPLETED and percent == 100:
+                return CommitmentRead.model_validate(item)
+            if item.status in (CommitmentStatus.CANCELLED, CommitmentStatus.COMPLETED):
+                raise InvalidChange("Progress cannot be changed on a closed commitment")
+            now = self.clock()
+            item.percent_complete = percent
+            item.progress_updated_at = item.updated_at = now
+            if percent == 100:
+                item.status = CommitmentStatus.COMPLETED
+                item.completed_at = now
+            else:
+                item.status = CommitmentStatus.IN_PROGRESS if percent else CommitmentStatus.OPEN
+            return CommitmentRead.model_validate(item)
+
+    def cancel_commitment(self, commitment_id: int) -> CommitmentRead:
+        with self._write():
+            item = self._get(Commitment, commitment_id)
+            if item.status == CommitmentStatus.COMPLETED:
+                raise InvalidChange("Completed commitments cannot be cancelled")
+            if item.status != CommitmentStatus.CANCELLED:
+                item.status = CommitmentStatus.CANCELLED
+                item.updated_at = self.clock()
+            return CommitmentRead.model_validate(item)
+
+    def create_recurrence(self, data: RecurrenceCreate) -> RecurrenceRead:
+        with self._write() as preferences:
+            now = self.clock()
+            record = self.repository.add(
+                Recurrence(**data.model_dump(), created_at=now, updated_at=now)
+            )
+            generate_occurrences(self.repository, record, now, ZoneInfo(preferences.timezone))
+            return RecurrenceRead.model_validate(record)
+
+    def get_recurrence(self, recurrence_id: int) -> RecurrenceRead:
+        with self._write() as preferences:
+            record = self._get(Recurrence, recurrence_id)
+            generate_occurrences(
+                self.repository, record, self.clock(), ZoneInfo(preferences.timezone)
+            )
+            return RecurrenceRead.model_validate(record)
+
+    def list_recurrences(self) -> list[RecurrenceRead]:
+        with self._write() as preferences:
+            self._generate(preferences, self.clock())
+            return [RecurrenceRead.model_validate(item) for item in self.repository.recurrences()]
+
+    def edit_recurrence(self, recurrence_id: int, patch: RecurrencePatch) -> RecurrenceRead:
+        with self._write() as preferences:
+            record = self._get(Recurrence, recurrence_id)
+            for field, value in merged_values(RecurrenceCreate, record, patch).items():
+                setattr(record, field, value)
+            record.updated_at = self.clock()
+            generate_occurrences(
+                self.repository, record, record.updated_at, ZoneInfo(preferences.timezone)
+            )
+            return RecurrenceRead.model_validate(record)
+
+    def generate_recurrence(self, recurrence_id: int) -> int:
+        with self._write() as preferences:
+            record = self._get(Recurrence, recurrence_id)
+            return generate_occurrences(
+                self.repository, record, self.clock(), ZoneInfo(preferences.timezone)
+            )
+
+    def create_capture(self, data: CaptureCreate) -> CaptureRead:
+        with self.session.begin():
+            capture = self.repository.add(Capture(**data.model_dump(), created_at=self.clock()))
+            return CaptureRead.model_validate(capture)
+
+    def get_capture(self, capture_id: int) -> CaptureRead:
+        with self.session.begin():
+            return CaptureRead.model_validate(self._get(Capture, capture_id))
+
+    def get_preferences(self) -> PreferencesRead:
+        with self._write() as preferences:
+            return PreferencesRead.model_validate(preferences)
+
+    def update_preferences(self, patch: PreferencesPatch) -> PreferencesRead:
+        with self._write() as preferences:
+            for field, value in merged_values(PreferencesRead, preferences, patch).items():
+                setattr(preferences, field, value)
+            return PreferencesRead.model_validate(preferences)
