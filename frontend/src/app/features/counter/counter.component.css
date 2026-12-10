@@ -1,0 +1,122 @@
+:host {
+  display: block;
+}
+
+.verification {
+  width: min(100% - 2rem, 42rem);
+  margin: clamp(2.5rem, 10vw, 6rem) auto;
+}
+
+h1 {
+  margin: 0 0 1.5rem;
+  font-size: clamp(1.75rem, 5vw, 2.6rem);
+  letter-spacing: -0.045em;
+  line-height: 1.12;
+}
+
+.health,
+.counter {
+  border: 1px solid #d8e0ea;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+.health {
+  margin-bottom: 1rem;
+  padding: 1rem 1.25rem;
+}
+
+.health-summary,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.health-summary {
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.health-status {
+  border-radius: 2rem;
+  padding: 0.3rem 0.75rem;
+  background: #eef2f6;
+  color: #37465a;
+  font-size: 0.875rem;
+}
+
+.health-status.healthy {
+  background: #e4f5ec;
+  color: #126344;
+}
+
+.counter {
+  padding: clamp(1.25rem, 5vw, 2rem);
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+output {
+  display: block;
+  margin: 0.4rem 0 1.25rem;
+  font-size: clamp(3.25rem, 13vw, 5.5rem);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+button {
+  min-height: 2.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.45rem;
+  padding: 0.5rem 0.9rem;
+  background: #173f7a;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:not(:disabled):hover {
+  background: #113263;
+}
+
+button:focus-visible {
+  outline: 2px solid #3069b6;
+  outline-offset: 3px;
+}
+
+button:disabled {
+  background: #edf1f5;
+  color: #586578;
+  cursor: default;
+}
+
+button.secondary {
+  border-color: #ccd7e6;
+  background: #fff;
+  color: #173f7a;
+}
+
+button.secondary:hover {
+  background: #edf3fc;
+}
+
+.activity,
+.error {
+  margin: 0.75rem 0;
+}
+
+.activity {
+  color: #425269;
+}
+
+.error {
+  color: #9b2823;
+}

@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -5,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
 
+from .api.dependencies import database_lifespan
 from .main import app as api
 
 
@@ -21,6 +24,14 @@ class AngularFiles(StaticFiles):
 
 frontend = Path(__file__).resolve().parents[2] / "frontend/dist/frontend/browser"
 
-app = FastAPI(openapi_url=None)
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # The mounted API's lifespan doesn't run automatically.
+    async with database_lifespan(api):
+        yield
+
+
+app = FastAPI(openapi_url=None, lifespan=lifespan)
 app.mount("/api", api)
 app.mount("/", AngularFiles(directory=frontend, html=True), name="frontend")

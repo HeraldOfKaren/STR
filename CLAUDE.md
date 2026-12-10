@@ -8,13 +8,13 @@
 
 ## Local development
 
-Run the backend from the repository root in PowerShell using the existing backend virtual environment.
+Follow the [README database setup](README.md#database-and-local-development) to install backend dependencies and apply migrations. Run the backend from the repository root in PowerShell using the existing backend virtual environment.
 
 ```powershell
-.\backend\.venv\Scripts\python.exe -m uvicorn src.main:app --app-dir backend --reload --reload-dir backend/src
+.\backend\.venv\Scripts\python.exe -m uvicorn backend.src.main:app --reload --reload-dir backend/src
 ```
 
-FastAPI's interactive API documentation is available at `http://127.0.0.1:8000/docs` while the server is running. Install backend dependencies from `backend/requirements.txt` when setting up a new virtual environment.
+FastAPI's interactive API documentation is available at `http://127.0.0.1:8000/docs` while the server is running.
 
 Run frontend commands from `frontend/`.
 
@@ -50,4 +50,4 @@ docker run --rm -e PORT=9000 -p 9000:9000 str-demo
 
 From another machine, use the Docker host's reachable hostname or IP address and the published host port.
 
-The image sets `DATABASE_URL=sqlite:////data/str.db` and makes `/data` writable by the application user. When SQLite support is implemented, mount a persistent volume at `/data` to retain database files across container replacements. A mounted directory must be writable by UID/GID `10001`.
+The image sets `DATABASE_URL=sqlite:////data/str.db` and applies migrations before Uvicorn starts. Mount a persistent volume at `/data` to retain database files across container replacements. The mounted directory must be writable by UID/GID `10001`.

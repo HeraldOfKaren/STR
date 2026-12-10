@@ -1,12 +1,16 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+from .api.counter import router as counter_router
+from .api.dependencies import database_lifespan
+
 class Item(BaseModel):
     name: str
     price: float
     is_offer: bool | None = None
 
-app = FastAPI()
+app = FastAPI(lifespan=database_lifespan)
+app.include_router(counter_router)
 
 @app.get("/")
 async def root():

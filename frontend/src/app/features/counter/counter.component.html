@@ -1,0 +1,47 @@
+<main class="verification">
+  <h1>STR — System Verification</h1>
+
+  <section class="health" aria-label="Backend health">
+    <div class="health-summary">
+      <span>Backend health</span>
+      <span class="health-status" role="status" [class.healthy]="backendHealthy()">
+        @if (loadingHealth()) {
+          Checking…
+        } @else if (backendHealthy()) {
+          Healthy
+        } @else {
+          Unavailable
+        }
+      </span>
+    </div>
+    @if (healthError(); as error) {
+      <p class="error" role="alert">{{ error }}</p>
+      <button class="secondary" type="button" (click)="loadHealth()">Retry health check</button>
+    }
+  </section>
+
+  <section class="counter" aria-labelledby="counter-heading">
+    <h2 id="counter-heading">Persistent counter</h2>
+    <output aria-label="Current counter value">{{ counter() ?? '—' }}</output>
+    @if (loadingCounter()) {
+      <p class="activity" role="status">Loading counter…</p>
+    } @else if (incrementing()) {
+      <p class="activity" role="status">Saving increment…</p>
+    }
+    @if (counterError(); as error) {
+      <p class="error" role="alert">{{ error }}</p>
+    }
+    <div class="actions">
+      <button
+        type="button"
+        (click)="incrementCounter()"
+        [disabled]="counter() === null || loadingCounter() || incrementing()"
+      >
+        Increment Counter
+      </button>
+      @if (counterError()) {
+        <button class="secondary" type="button" (click)="loadCounter()">Refresh counter</button>
+      }
+    </div>
+  </section>
+</main>
