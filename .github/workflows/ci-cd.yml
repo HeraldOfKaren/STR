@@ -91,3 +91,13 @@ jobs:
         run: |
           docker push "$IMAGE:$GITHUB_SHA"
           docker push "$IMAGE:latest"
+
+
+      - name: Deploy to Render
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          curl --fail --silent --show-error \
+            --get \
+            --data-urlencode "imgURL=$IMAGE:$GITHUB_SHA" \
+            "$DEPLOY_HOOK"
