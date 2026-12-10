@@ -13,7 +13,7 @@ New-Item -ItemType Directory -Force data | Out-Null
 .\backend\.venv\Scripts\python.exe -m uvicorn backend.src.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend/src
 ```
 
-For example, set `$env:DATABASE_URL = 'sqlite:///data/str-dev.db'` from the repository root to use a separate SQLite file. Run the backend test suite with `.\backend\.venv\Scripts\python.exe -B -m unittest discover -s backend/tests -v`.
+For example, set `$env:DATABASE_URL = 'sqlite:///data/str-dev.db'` from the repository root to use a separate SQLite file. See [Quality checks](#quality-checks) for the backend test command.
 
 Docker defaults to `DATABASE_URL=sqlite:////data/str.db`. The container applies `alembic upgrade head` as UID/GID `10001` before starting Uvicorn. The `/data` mount must allow that user to write the database and its WAL sidecar files. Mount persistent storage there to retain the database across container replacements. The initial revision records the migration version and creates no application tables.
 
@@ -31,7 +31,7 @@ Open `http://localhost:4200`. The Angular development server loads `frontend/pro
 
 Keep feature code in `frontend/src/app/features/`. Standalone components render the UI and hold view state in signals. Inject services that return typed `HttpClient` observables for API calls. Use relative `/api/` URLs in application code. The shared HTTP interceptor distinguishes network failures from HTTP responses and keeps the original error available. Components choose what to show and when to offer a retry.
 
-From `frontend/`, run `npm test -- --watch=false` for the Angular tests and `npm run build` for the production build.
+From `frontend/`, run `npm run build` for the production build. See [Quality checks](#quality-checks) for the Angular lint and coverage commands.
 
 ## Run the complete application in Docker
 
@@ -68,3 +68,45 @@ The Docker image exposes `GET /api/health`. The endpoint requires no authenticat
 If the container is published on local port `8000`, use `http://localhost:8000/api/health`. The GitHub Actions smoke test checks this endpoint.
 
 Set the Render service’s Health Check Path to `/api/health`. [Render health check documentation](https://render.com/docs/health-checks)
+
+## Build version
+
+`GET /api/version` returns `{"version":"<full Git SHA>"}` with `Cache-Control: no-store`. GitHub Actions passes its full commit SHA as the Docker build argument `BUILD_SHA`. A manual `docker build` defaults to `local`. The verification page shows the first seven characters of the SHA in its footer, with the full version available in the API and the footer tooltip.
+
+## Quality checks
+
+Use Python 3.14 for backend checks to match the production image, and Node.js 26 for Angular checks to match the frontend build stage. From the repository root in PowerShell, run the backend checks with `backend/.venv` activated.
+
+```powershell
+python -m pip install -r backend/requirements-dev.txt
+python -m ruff check --config backend/ruff.toml backend .github/scripts
+python -m ruff format --check --config backend/ruff.toml backend .github/scripts
+python -m pytest backend/tests --cov=backend/src --cov-config=backend/.coveragerc --cov-report=term-missing --cov-report=html:coverage/backend
+```
+
+From `frontend/`, run ESLint and the Angular test runner with Vitest coverage.
+
+```powershell
+npm ci
+npm run lint
+npm run test:ci
+```
+
+HTML reports are written to `coverage/backend/` and `frontend/coverage/` respectively. GitHub Actions uploads them as `backend-coverage` and `frontend-coverage`. Coverage is reported without a minimum threshold. Backend database tests use temporary SQLite files.
+
+## CI/CD and Render deployment
+
+The workflow runs on pushes to `main` and manual dispatch. Backend and frontend quality jobs run in parallel with pip and npm dependency caches. When both pass, GitHub Actions builds one image and starts it with a disposable `/data` volume. The smoke check verifies health, the exact build version, Angular, and a counter increment. It also checks UID/GID `10001` and that Alembic reached the migration head.
+
+The workflow publishes the tested image to the private `ghcr.io/heraldofkaren/str` package with the full Git SHA and `latest` tags. The Render hook receives the full-SHA image tag. After the hook accepts the request, the workflow waits up to five minutes for `/api/health` and the matching `/api/version`, then checks the frontend and reads the public counter.
+
+Configure these values under the repository’s **Settings → Secrets and variables → Actions**.
+
+| Setting | Value |
+| --- | --- |
+| Secret `RENDER_DEPLOY_HOOK` | Deploy hook URL for the existing image-backed Render service |
+| Repository variable `RENDER_BASE_URL` | Public HTTPS base URL of the STR application |
+
+GitHub Actions publishes using its built-in `GITHUB_TOKEN`. The existing Render service must retain pull access to the private package and its persistent `/data` mount. [Render deploy hook documentation](https://render.com/docs/deploy-hooks)
+
+If a quality job fails, rerun the same commands locally and inspect the coverage artifact when available. If the container smoke test fails, check the workflow’s container logs for migration and startup errors. If Render rejects the hook, check the workflow’s HTTP status and the service’s configured registry and hook. If verification times out, compare the expected and last observed SHA in the job log, then inspect the corresponding deploy and startup logs in Render.

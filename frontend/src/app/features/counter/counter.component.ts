@@ -21,10 +21,15 @@ export class CounterComponent implements OnInit {
   protected readonly loadingHealth = signal(false);
   protected readonly backendHealthy = signal(false);
   protected readonly healthError = signal<string | null>(null);
+  protected readonly version = signal<string | null | undefined>(undefined);
 
   ngOnInit(): void {
     this.loadHealth();
     this.loadCounter();
+    this.api.getVersion().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ version }) => this.version.set(version),
+      error: () => this.version.set(null),
+    });
   }
 
   protected loadHealth(): void {

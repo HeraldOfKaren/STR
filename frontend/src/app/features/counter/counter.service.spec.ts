@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 
 import { ApiRequestError, apiErrorInterceptor } from '../../core/interceptors/error.interceptor';
-import { CounterResponse, HealthResponse } from './counter.model';
+import { CounterResponse, HealthResponse, VersionResponse } from './counter.model';
 import { CounterService } from './counter.service';
 
 describe('CounterService', () => {
@@ -44,6 +44,14 @@ describe('CounterService', () => {
     service.getHealth().subscribe((response) => (result = response));
     http.expectOne({ method: 'GET', url: '/api/health' }).flush({ status: 'healthy' });
     expect(result).toEqual({ status: 'healthy' });
+  });
+
+  it('gets build metadata from the same origin', () => {
+    let result: VersionResponse | undefined;
+    service.getVersion().subscribe((response) => (result = response));
+    const version = '1234567890abcdef1234567890abcdef12345678';
+    http.expectOne({ method: 'GET', url: '/api/version' }).flush({ version });
+    expect(result).toEqual({ version });
   });
 
   it('preserves the HTTP error response for callers', () => {

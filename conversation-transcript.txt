@@ -750,3 +750,314 @@ The counter feature uses a standalone component, signals, and a typed HttpClient
 All 12 Angular and 24 backend tests passed. The production build and Docker image built successfully. Chromium verified native development on port 4200 with FastAPI on port 8000 and the Docker app on port 8000. Browser requests stayed same-origin with no CORS errors. In Docker, the counter went from 0 to 1, survived refresh and container replacement on the same volume, then incremented to 2.
 
 GitHub Actions and Render were outside the live verification. No backend, Dockerfile, or workflow changes were needed. No commits or pushes.
+
+User
+# Files pasted by the user:
+
+## "Complete the CI/CD infrastructure for the STR application by integrating automa…"
+Pasted text contains the user's request.
+
+## My request:
+
+Complete the CI/CD infrastructure for the STR application by integrating automated tests, linting, build version traceability, and post-deployment verification into the existing GitHub Actions workflow.
+
+The existing pipeline successfully builds the Docker image, performs container smoke tests, publishes to GitHub Container Registry (GHCR), and automatically deploys to Render. Persistent SQLite storage has been verified across multiple live deployments.
+
+Preserve all existing working functionality.
+
+## 1. CI/CD workflow organization
+
+Update `.github/workflows/ci-cd.yml` to implement the following logical execution sequence:
+
+1. Backend quality checks.
+2. Frontend quality checks.
+3. Docker image build.
+4. Container integration smoke tests.
+5. GHCR image publication.
+6. Render deployment.
+7. Post-deployment verification.
+
+Backend and frontend quality checks should execute as independent, parallel jobs.
+
+The Docker build must depend on successful completion of both quality-check jobs.
+
+Do not publish or deploy an image if any preceding quality gate fails.
+
+Preserve:
+
+- Automatic execution on pushes to `main`.
+- Manual workflow execution.
+- Deployment concurrency controls.
+- Least-privilege GitHub token permissions.
+- Private GHCR publication.
+- Commit-specific image tags and the `latest` tag.
+- Existing OCI source and revision labels.
+- Existing Render deployment hook configuration.
+
+Do not introduce branch management or pull request requirements.
+
+## 2. Backend quality checks
+
+Establish a backend CI job using the same Python major and minor version as the production Docker image.
+
+The job must:
+
+- Install backend dependencies.
+- Install development and testing dependencies.
+- Run Ruff for Python linting.
+- Run Ruff formatting verification.
+- Execute the complete pytest suite.
+- Generate a code coverage report.
+- Publish the coverage report as a GitHub Actions artifact.
+- Fail if linting, formatting, or automated tests fail.
+
+Keep development-only dependencies separate from production dependencies.
+
+Configure Ruff with a reasonable, maintainable ruleset. Avoid overly restrictive rules that add little practical value.
+
+Fix existing linting and formatting violations without changing application behavior.
+
+Do not establish an arbitrary minimum coverage threshold at this stage. Report coverage so it can be monitored as the application develops.
+
+All tests must use isolated test databases and must never access persistent production data.
+
+## 3. Frontend quality checks
+
+Establish a frontend CI job using the same Node.js major version as the frontend Docker build.
+
+The job must:
+
+- Install dependencies using `npm ci`.
+- Run ESLint with configuration compatible with the installed Angular and TypeScript versions.
+- Execute the complete Angular unit test suite in non-interactive CI mode.
+- Generate a code coverage report using the existing test runner.
+- Publish the coverage report as a GitHub Actions artifact.
+- Fail if linting or automated tests fail.
+
+Provide appropriate npm scripts so developers can execute the same quality checks locally.
+
+Follow existing Angular conventions. Do not replace the existing test runner or introduce unnecessary frameworks.
+
+Fix existing linting violations without changing application behavior.
+
+Do not establish an arbitrary minimum coverage threshold.
+
+## 4. Build version traceability
+
+Expose the exact Git commit used to build the deployed application.
+
+Update the Docker build to accept a build argument named `BUILD_SHA`, with a default value of `local` for manually built images.
+
+Expose this value to the backend as a runtime environment variable.
+
+Update GitHub Actions to supply the full Git commit SHA when building the image.
+
+Preserve the existing OCI image source and revision labels.
+
+Implement the following lightweight FastAPI endpoint:
+
+- Method: GET
+- Path: `/api/version`
+- HTTP status: 200
+- Content type: application/json
+
+Example response:
+
+```json
+{
+    "version": "a1b2c3d4..."
+}
+```
+
+The version must represent the actual Git commit SHA embedded in the image, not the current state of the GitHub repository.
+
+For local builds without an explicitly supplied SHA, return `local`.
+
+Ensure that:
+
+- The response uses a typed Pydantic schema.
+- The endpoint appears in OpenAPI.
+- The endpoint does not require authentication.
+- Responses are not cached.
+- The existing `/api/health` response contract remains unchanged.
+- No secrets or sensitive environment information are exposed.
+
+Add automated backend tests for the version endpoint.
+
+Display the application version unobtrusively in the existing Angular verification page, preferably in the footer. Display a shortened SHA in the UI while retaining the full SHA in the API response.
+
+Add appropriate Angular tests.
+
+## 5. Docker integration smoke tests
+
+Retain the existing container startup, readiness polling, and failure diagnostics.
+
+Extend the smoke tests to verify:
+
+- The container starts successfully as a non-root user.
+- Startup database migrations complete successfully.
+- `GET /api/health` returns the expected healthy JSON response.
+- `GET /api/version` returns the exact Git commit SHA supplied at build time.
+- The Angular frontend returns a successful response.
+- `GET /api/counter` returns the initial counter value.
+- `POST /api/counter/increment` increments the counter.
+- A subsequent GET returns the updated value.
+
+Use an isolated, disposable database for these smoke tests.
+
+Ensure temporary containers and volumes are cleaned up even when tests fail.
+
+Do not perform counter mutations against the public Render deployment.
+
+## 6. Image publication
+
+Continue publishing the successfully tested Docker image to:
+
+`ghcr.io/heraldofkaren/str`
+
+Publish both:
+
+- The full Git commit SHA tag.
+- The `latest` tag.
+
+Maintain the build-once, test-once, deploy-the-same-artifact architecture.
+
+Do not rebuild the image after integration testing.
+
+Do not introduce additional registry credentials where the existing GitHub Actions token is sufficient.
+
+## 7. Automated Render deployment
+
+Preserve the existing Render deployment hook mechanism.
+
+Continue deploying the specific Git commit SHA rather than relying on the mutable `latest` tag.
+
+Retain the existing `RENDER_DEPLOY_HOOK` GitHub Actions secret.
+
+Ensure deployment only occurs after all preceding tests and publication steps succeed.
+
+Do not expose deployment credentials in workflow output.
+
+## 8. Post-deployment verification
+
+Add a final verification stage that confirms Render has successfully deployed the expected application version.
+
+Use a GitHub Actions repository variable named `RENDER_BASE_URL` to hold the public application URL.
+
+After triggering deployment:
+
+- Poll the public `/api/health` and `/api/version` endpoints.
+- Allow for temporary unavailability while Render replaces the container.
+- Require the health endpoint to return the expected healthy response.
+- Require the version endpoint to return the exact Git commit SHA from the current workflow.
+- Confirm that the public frontend returns a successful HTTP response.
+- Verify that `GET /api/counter` returns a valid response without modifying production state.
+
+Use bounded polling with reasonable connection and request timeouts.
+
+Allow up to five minutes for deployment verification. Make the timeout configurable if practical.
+
+A healthy response from an older application version must not be considered successful deployment verification.
+
+If verification times out:
+
+- Fail the workflow.
+- Report the expected and last observed application versions.
+- Report relevant HTTP status information.
+- Provide useful diagnostic output without exposing credentials.
+
+Do not implement automatic rollback or introduce additional Render API credentials for this assignment.
+
+## 9. GitHub Actions efficiency
+
+Use dependency caching where appropriate:
+
+- Python package installation cache.
+- npm package installation cache.
+
+Keep caching straightforward and compatible with dependency lock files or requirements files.
+
+Use maintained, compatible versions of GitHub Actions dependencies.
+
+Avoid unnecessary workflow complexity, additional infrastructure, or redundant Docker builds.
+
+## 10. Documentation
+
+Update the README to document:
+
+- The complete CI/CD workflow.
+- Running backend linting, formatting checks, tests, and coverage locally.
+- Running frontend linting, tests, and coverage locally.
+- Application version metadata and the `/api/version` endpoint.
+- Required GitHub Actions secrets and repository variables.
+- Render deployment and post-deployment verification.
+- Troubleshooting failed quality checks or deployments.
+
+Explicitly document:
+
+- Secret: `RENDER_DEPLOY_HOOK`.
+- Repository variable: `RENDER_BASE_URL`.
+
+Do not include actual secret values.
+
+## 11. Acceptance criteria
+
+Before completing this assignment:
+
+- All existing backend and frontend tests pass.
+- All new automated tests pass.
+- Backend linting and formatting checks pass.
+- Frontend linting passes.
+- Backend and frontend coverage reports are generated.
+- The Angular production build succeeds.
+- The Docker image builds successfully.
+- All container integration smoke tests pass.
+- The application version endpoint returns the expected build SHA.
+- The Angular page displays application version information.
+- Existing SQLite persistence continues to work.
+- Non-root execution is preserved.
+- Existing development proxy behavior is preserved.
+- The GitHub Actions workflow is syntactically valid and consistent with the existing deployment configuration.
+
+Where practical, execute the same commands locally that the GitHub Actions workflow will execute.
+
+Clearly distinguish locally verified functionality from functionality that requires a live GitHub Actions execution.
+
+## 12. Constraints
+
+- Do not implement authentication or access control.
+- Do not introduce new business functionality.
+- Do not introduce Kubernetes, additional containers, external databases, or infrastructure services.
+- Do not introduce automatic rollback.
+- Do not unnecessarily refactor working application code.
+- Do not modify or delete production data.
+- Do not commit or push changes to GitHub.
+
+Report:
+
+- Implementation decisions.
+- Files added or modified.
+- Automated test results.
+- Backend and frontend coverage percentages.
+- Linting results.
+- Docker integration verification results.
+- Any additional manual configuration required.
+- Outstanding concerns or unverified functionality.
+
+Assistant (progress update)
+I’ll read the attached CI/CD requirements and compare them with the current workflow and deployment docs.
+
+Assistant (progress update)
+The current workflow already publishes commit-tagged images and calls the Render deploy hook. I’ll keep that path and add parallel quality gates before it, plus a read-only check afterward that waits for the exact build SHA. I also found a test still expecting the old page heading, so I’ll update the assertion to match the current UI.
+
+Assistant (progress update)
+Ruff and ESLint pass, and both test suites generated coverage reports. The workflow also passed actionlint. I’ll now run the release checks against the built image, including a stale-SHA case to confirm that a healthy older build fails verification.
+
+Assistant
+The workflow now runs parallel backend and frontend quality jobs, builds and smoke-tests one image, publishes its SHA and latest tags to GHCR, then triggers Render with the SHA tag. The final read-only check waits up to five minutes for that exact version and verifies health, Angular, and the counter response.
+
+The Dockerfile embeds BUILD_SHA and defaults to local. FastAPI exposes the full value at uncached GET /api/version, and Angular shows the short SHA in its footer. The README documents local quality commands and deploy troubleshooting.
+
+Verified locally: 27 backend tests with 82% coverage, including Python 3.14; 14 Angular tests with 97.84% line coverage and 90.16% branch coverage; Ruff lint and format, ESLint, actionlint, Angular and Docker builds, the non-root migration smoke checks, the version footer, the native proxy, and counter persistence after container replacement. The release verifier rejected a healthy container serving the wrong SHA and passed when the expected SHA matched, without writing to the counter.
+
+Live GHCR publication, artifact upload, and Render deployment still require a GitHub Actions run. Keep the existing RENDER_DEPLOY_HOOK secret and set RENDER_BASE_URL to the public service URL. No commits, pushes, deployment calls, or production data changes.

@@ -1,2 +1,5 @@
 /data/*.db
 /data/*.db-*
+/.coverage
+/coverage/backend/
+__pycache__/

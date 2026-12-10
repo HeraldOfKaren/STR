@@ -1,7 +1,7 @@
 from sqlite3 import Connection as SQLiteConnection
 
 from sqlalchemy import create_engine, event
-from sqlalchemy.engine import Engine, URL, make_url
+from sqlalchemy.engine import URL, Engine, make_url
 from sqlalchemy.pool import ConnectionPoolEntry, StaticPool
 
 from .config import get_database_url
@@ -13,8 +13,7 @@ def create_database_engine(database_url: str | URL | None = None) -> Engine:
         return create_engine(url)
 
     in_memory = (
-        url.database in (None, "", ":memory:", "file::memory:")
-        or url.query.get("mode") == "memory"
+        url.database in (None, "", ":memory:", "file::memory:") or url.query.get("mode") == "memory"
     )
     pool_options = {"poolclass": StaticPool} if in_memory else {}
     engine = create_engine(

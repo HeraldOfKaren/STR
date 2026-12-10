@@ -5,3 +5,7 @@ export interface CounterResponse {
 export interface HealthResponse {
   status: 'healthy';
 }
+
+export interface VersionResponse {
+  version: string;
+}

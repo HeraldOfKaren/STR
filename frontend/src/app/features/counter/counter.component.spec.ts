@@ -22,6 +22,7 @@ describe('CounterComponent', () => {
     fixture = TestBed.createComponent(CounterComponent);
     view = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
+    http.expectOne('/api/version').flush({ version: '1234567890abcdef1234567890abcdef12345678' });
   });
 
   afterEach(() => http.verify());
@@ -50,6 +51,13 @@ describe('CounterComponent', () => {
     expect(view.querySelector('output')?.textContent?.trim()).toBe('12');
     expect(view.textContent).not.toContain('Loading counter…');
     expect(button('Increment Counter').disabled).toBe(false);
+  });
+
+  it('shows a short build version and exposes the full SHA in the footer', () => {
+    finishLoading();
+    const build = view.querySelector('footer code');
+    expect(build?.textContent?.trim()).toBe('1234567');
+    expect(build?.getAttribute('title')).toBe('1234567890abcdef1234567890abcdef12345678');
   });
 
   it('disables increment while saving and displays the value returned by the server', () => {

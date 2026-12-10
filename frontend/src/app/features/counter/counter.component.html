@@ -44,4 +44,14 @@
       }
     </div>
   </section>
+  @if (version() !== undefined) {
+    <footer class="build-version">
+      Build
+      @if (version(); as build) {
+        <code [attr.title]="build">{{ build.slice(0, 7) }}</code>
+      } @else {
+        unavailable
+      }
+    </footer>
+  }
 </main>

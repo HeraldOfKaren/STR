@@ -1,10 +1,10 @@
-from concurrent.futures import ThreadPoolExecutor
 import os
-from pathlib import Path
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from alembic.config import Config
@@ -16,7 +16,6 @@ from sqlalchemy.exc import IntegrityError
 from backend.src.database.config import get_database_url
 from backend.src.database.engine import create_database_engine
 from backend.src.database.session import create_session_factory, session_scope
-
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -64,14 +63,18 @@ class DatabaseTest(unittest.TestCase):
             session.execute(text("INSERT INTO example VALUES (1)"))
             session.commit()
         with self.engine.connect() as connection:
-            self.assertEqual(connection.exec_driver_sql("SELECT value FROM example").scalar_one(), 1)
+            self.assertEqual(
+                connection.exec_driver_sql("SELECT value FROM example").scalar_one(), 1
+            )
 
     def test_normal_exit_does_not_commit(self):
         self.create_test_table()
         with session_scope(self.sessions) as session:
             session.execute(text("INSERT INTO example VALUES (1)"))
         with self.engine.connect() as connection:
-            self.assertEqual(connection.exec_driver_sql("SELECT COUNT(*) FROM example").scalar_one(), 0)
+            self.assertEqual(
+                connection.exec_driver_sql("SELECT COUNT(*) FROM example").scalar_one(), 0
+            )
 
     def test_exception_rolls_back_and_releases_connection(self):
         self.create_test_table()
@@ -81,7 +84,9 @@ class DatabaseTest(unittest.TestCase):
                 raise RuntimeError("cancel the work")
         self.assertEqual(self.engine.pool.checkedout(), 0)
         with self.engine.connect() as connection:
-            self.assertEqual(connection.exec_driver_sql("SELECT COUNT(*) FROM example").scalar_one(), 0)
+            self.assertEqual(
+                connection.exec_driver_sql("SELECT COUNT(*) FROM example").scalar_one(), 0
+            )
 
     def test_foreign_keys_are_enforced(self):
         with self.engine.begin() as connection:
@@ -115,7 +120,9 @@ class DatabaseTest(unittest.TestCase):
 
     def test_in_memory_database_uses_memory_journal(self):
         with self.make_engine("sqlite:///:memory:").connect() as connection:
-            self.assertEqual(connection.exec_driver_sql("PRAGMA journal_mode").scalar_one(), "memory")
+            self.assertEqual(
+                connection.exec_driver_sql("PRAGMA journal_mode").scalar_one(), "memory"
+            )
 
     def test_databases_are_isolated(self):
         self.create_test_table()
@@ -127,11 +134,19 @@ class DatabaseTest(unittest.TestCase):
         config_path = ROOT / "backend" / "alembic.ini"
         env = {**os.environ, "DATABASE_URL": self.url.render_as_string(hide_password=False)}
         command = [
-            sys.executable, "-B", "-m", "alembic", "-c", str(config_path),
-            "upgrade", "head",
+            sys.executable,
+            "-B",
+            "-m",
+            "alembic",
+            "-c",
+            str(config_path),
+            "upgrade",
+            "head",
         ]
         for _ in range(2):
-            result = subprocess.run(command, cwd=self.directory, env=env, capture_output=True, text=True)
+            result = subprocess.run(
+                command, cwd=self.directory, env=env, capture_output=True, text=True
+            )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         with self.engine.connect() as connection:
             versions = connection.exec_driver_sql("SELECT version_num FROM alembic_version")

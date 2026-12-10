@@ -28,10 +28,11 @@ describe('App', () => {
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/health').flush({ status: 'healthy' });
     http.expectOne('/api/counter').flush({ value: 0 });
+    http.expectOne('/api/version').flush({ version: 'local' });
     http.verify();
 
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('STR — System Verification');
+    expect(compiled.querySelector('h1')?.textContent).toContain('STR — Deployment Verified');
   });
 });

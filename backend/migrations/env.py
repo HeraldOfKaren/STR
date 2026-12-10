@@ -1,6 +1,6 @@
 from alembic import context
 
-from backend.src import models  # Register mappings with Base.metadata.
+from backend.src import models  # noqa: F401 - Register mappings with Base.metadata.
 from backend.src.database.base import Base
 from backend.src.database.config import get_database_url
 from backend.src.database.engine import create_database_engine

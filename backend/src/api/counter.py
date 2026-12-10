@@ -8,7 +8,6 @@ from ..repositories.counter import CounterRepository
 from ..services.counter import CounterService
 from .dependencies import get_db_session
 
-
 router = APIRouter(prefix="/counter", tags=["counter"])
 
 
