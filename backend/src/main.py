@@ -3,6 +3,7 @@ from os import getenv
 from fastapi import FastAPI, Response
 from pydantic import BaseModel
 
+from .api.capture import router as capture_router
 from .api.counter import router as counter_router
 from .api.dependencies import database_lifespan
 from .api.ready_room import register_ready_room
@@ -23,6 +24,7 @@ app = FastAPI(lifespan=database_lifespan)
 app.include_router(counter_router)
 register_ready_room(app)
 app.include_router(scan_router)
+app.include_router(capture_router)
 
 
 @app.get("/")

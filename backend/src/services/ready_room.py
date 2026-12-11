@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -10,6 +10,7 @@ from ..contracts import (
     CaptureCreate,
     CaptureRead,
     CommitmentCreate,
+    CommitmentDraft,
     CommitmentFilters,
     CommitmentPatch,
     CommitmentRead,
@@ -75,11 +76,24 @@ class ReadyRoomService:
     def create_commitment(self, data: CommitmentCreate) -> CommitmentRead:
         with self._write():
             self._validate_capture(data.capture_id)
+            return self._add_commitment(data, data.capture_id, self.clock())
+
+    def _add_commitment(
+        self, data: CommitmentDraft, capture_id: int | None, now: datetime
+    ) -> CommitmentRead:
+        values = data.model_dump(include=set(CommitmentDraft.model_fields))
+        commitment = self.repository.add(
+            Commitment(**values, capture_id=capture_id, created_at=now, updated_at=now)
+        )
+        return CommitmentRead.model_validate(commitment)
+
+    def confirm_capture(
+        self, source: CaptureCreate, commitments: Sequence[CommitmentDraft]
+    ) -> list[CommitmentRead]:
+        with self._write():
             now = self.clock()
-            commitment = self.repository.add(
-                Commitment(**data.model_dump(), created_at=now, updated_at=now)
-            )
-            return CommitmentRead.model_validate(commitment)
+            capture = self._add_capture(source, now)
+            return [self._add_commitment(item, capture.id, now) for item in commitments]
 
     def get_commitment(self, commitment_id: int) -> CommitmentRead:
         with self._write() as preferences:
@@ -197,8 +211,12 @@ class ReadyRoomService:
 
     def create_capture(self, data: CaptureCreate) -> CaptureRead:
         with self.session.begin():
-            capture = self.repository.add(Capture(**data.model_dump(), created_at=self.clock()))
-            return CaptureRead.model_validate(capture)
+            return CaptureRead.model_validate(self._add_capture(data, self.clock()))
+
+    def _add_capture(self, data: CaptureCreate, now: datetime) -> Capture:
+        return self.repository.add(
+            Capture(source_type=data.source_type, source_text=data.source_text, created_at=now)
+        )
 
     def get_capture(self, capture_id: int) -> CaptureRead:
         with self.session.begin():
@@ -207,6 +225,10 @@ class ReadyRoomService:
     def get_preferences(self) -> PreferencesRead:
         with self._write() as preferences:
             return PreferencesRead.model_validate(preferences)
+
+    def capture_preferences(self) -> PreferencesRead:
+        with self.session.begin():
+            return PreferencesRead.model_validate(self.repository.preferences())
 
     def update_preferences(self, patch: PreferencesPatch) -> PreferencesRead:
         with self._write() as preferences:

@@ -36,6 +36,49 @@ API timestamps require a UTC offset and are returned in UTC. SQLite stores UTC i
 
 Daily, weekly, monthly, and quarterly recurrences generate from their anchor within the next 30 local calendar dates, including today. Monthly and quarterly patterns clamp to the last day of shorter months, then return to the anchor day when possible. A fixed occurrence starts at `local_time` and has the configured duration in elapsed minutes. A flexible occurrence is due at `local_time`. Set `active` through `PATCH` to pause or resume generation. Edits, reactivation, and timezone changes apply to newly generated dates. Existing occurrences and their histories are retained, and days outside the rolling window are not backfilled.
 
+## AI-assisted capture API
+
+Manual commitments and source captures use the local Ready Room database and are available with or without OpenAI configuration. API clients can optionally send a short note or pasted email for extraction, edit the proposals, and submit only the commitments Maverick confirms. The Angular interface uses its existing workflow.
+
+Set these values in the backend process environment before startup. Supply the API key through a server-side secret or environment variable. Keep `AI_CAPTURE_ENABLED=false` on the public deployment until access control has been implemented and verified. Use only fictional, nonsensitive demonstration information.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `AI_CAPTURE_ENABLED` | `false` | Set to `true` to enable extraction in an authorized environment. |
+| `OPENAI_API_KEY` | unset | Required for enabled extraction. |
+| `OPENAI_MODEL` | `gpt-6.1-terra` | Responses API model with Structured Outputs support. |
+| `AI_CAPTURE_REQUESTS_PER_MINUTE` | `5` | Positive number of extraction attempts allowed per rolling minute per process. |
+| `AI_CAPTURE_MAX_REQUESTS` | `100` | Maximum lifetime extraction attempts per process, from `1` to `100`. |
+
+| Endpoint | Contract |
+| --- | --- |
+| `GET /api/capture/capabilities` | Returns `{"available": true}` when extraction is enabled and local configuration is present and valid. This check makes no provider request. |
+| `POST /api/capture/extract` | Accepts `source_type` (`NOTE` or `EMAIL`) and `source_text` (nonblank, at most 8,000 characters). Returns `outcome` (`PROPOSALS_FOUND` or `NO_ACTIONABLE_COMMITMENTS`), `proposals` (up to 10), and top-level `uncertainties`. Extraction reads preferences and leaves the database untouched. |
+| `POST /api/capture/confirm` | Accepts the same original source and `proposals` containing 1–10 reviewed commitments. Returns `201` with the created commitment records. All records share one `capture_id` for the original source. Validation or persistence failure rolls back the entire batch. Confirmation remains available independently of extraction. |
+
+Each extracted proposal contains `title`, `description`, `commitment_type`, `start_at`, `end_at`, `due_at`, `estimated_effort_minutes`, `importance`, `source_excerpt`, `effort_is_estimated`, and `uncertainties`. `effort_is_estimated` indicates an inferred estimate. Explicit durations and elapsed fixed intervals use `false`. Relative dates use the server's reference time and the preference timezone. Review any assumptions before confirming. A fixed proposal can have an unresolved start or end, and both are required on confirmation. Flexible commitments can have a null deadline. Confirmation accepts the review metadata alongside the commitment fields. It stores the original source and confirmed commitment fields, which the next Scan evaluates. The capture is available at `GET /api/captures/{id}`.
+
+Extract and confirm use the standard `detail` error response. Invalid input and model refusals return `422`. Extraction limits return `429`. Disabled capture, missing or invalid configuration, and provider unavailability return `503`. Provider timeouts return `504`, and incomplete or invalid model results return `502`. Each allowed extraction attempt counts toward the limits even if the provider call fails. The SDK uses a 20-second timeout, a 4,096-token output budget, and zero automatic retries. Each process has its own limits, which reset on restart. Use provider-side controls for durable spending limits.
+
+Extraction sends the source text, reference time, timezone, and user's display name to OpenAI through the Responses API with `store=false` and no tools. Provider-side retention policies still apply. Automated tests use injected providers or mock HTTP transport, including for refusal and timeout cases. [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data) · [GPT-6.1 Terra model documentation](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
+
+### Fictional demonstration
+
+```text
+Subject: Thursday administrative review
+
+Maverick,
+
+Please attend the administrative review on Thursday from 10:00 until 17:00.
+
+Also, please prepare an updated equipment inventory by Thursday morning.
+Allow approximately two hours for that work.
+
+Thanks.
+```
+
+The mocked demonstration uses Monday, December 7, 2026 at 08:00 in `America/Denver`. It returns a fixed Thursday appointment from 10:00 to 17:00 and a flexible 120-minute inventory commitment due Thursday morning. The mock proposes noon and flags it as tentative. The test confirms a user-edited 09:00 deadline and verifies that the next Scan includes the inventory effort and appointment occupancy.
+
 ## Capacity-aware Scan
 
 `GET /api/scan` returns a fresh assessment at the server's current time. It generates relevant recurring occurrences first. The response includes the evaluation time and timezone, the inclusive 30-local-day horizon, daily working and occupied minutes, capacity reserved and allocated, workload totals, counts by classification, and commitment summaries. Each summary includes a classification and explanation, relevant times, and attention or recovery dates and effort figures where applicable. A flag distinguishes a fixed interval in progress from a future one. The response also identifies high-importance overdue commitments while retaining the entire list.

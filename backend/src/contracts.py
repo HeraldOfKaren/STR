@@ -43,7 +43,7 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class CommitmentPatch(Input):
+class CommitmentFields(Input):
     title: Title | None = None
     description: str | None = None
     commitment_type: CommitmentType | None = None
@@ -52,10 +52,13 @@ class CommitmentPatch(Input):
     due_at: Timestamp | None = None
     estimated_effort_minutes: Minutes | None = None
     importance: Importance | None = None
+
+
+class CommitmentPatch(CommitmentFields):
     capture_id: Annotated[int, Field(gt=0)] | None = None
 
 
-class CommitmentCreate(CommitmentPatch):
+class CommitmentDraft(CommitmentFields):
     title: Title
     commitment_type: CommitmentType
     importance: Importance = Importance.NORMAL
@@ -75,6 +78,10 @@ class CommitmentCreate(CommitmentPatch):
             if self.estimated_effort_minutes is None:
                 raise ValueError("Flexible commitments require positive estimated effort")
         return self
+
+
+class CommitmentCreate(CommitmentDraft):
+    capture_id: Annotated[int, Field(gt=0)] | None = None
 
 
 class CommitmentRead(CommitmentCreate):

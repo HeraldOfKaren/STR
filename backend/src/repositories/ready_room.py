@@ -16,8 +16,10 @@ class ReadyRoomRepository:
         # As the first statement in a write transaction, this also reserves SQLite's
         # writer before schedule or seed reads can establish an older snapshot.
         self.session.execute(insert(Preferences).values(id=1).on_conflict_do_nothing())
-        preferences = self.session.get_one(Preferences, 1)
-        return preferences
+        return self.preferences()
+
+    def preferences(self) -> Preferences:
+        return self.session.get_one(Preferences, 1)
 
     def has_workload(self) -> bool:
         return any(
