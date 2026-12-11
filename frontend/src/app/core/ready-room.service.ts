@@ -1,14 +1,43 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable, shareReplay } from 'rxjs';
+import { BehaviorSubject, Observable, of, shareReplay, Subject, switchMap, tap } from 'rxjs';
 import { ApiRequestError } from './interceptors/error.interceptor';
-import { Capture, Commitment, Preferences, ScanResult } from './ready-room.models';
+import {
+  Capture,
+  CaptureSource,
+  Commitment,
+  CommitmentDraft,
+  Extraction,
+  Preferences,
+  Recurrence,
+  RecurrenceDraft,
+  ScanResult,
+} from './ready-room.models';
 
 @Injectable({ providedIn: 'root' })
 export class ReadyRoomApi {
   private readonly http = inject(HttpClient);
 
-  readonly preferences = this.http.get<Preferences>('/api/preferences').pipe(shareReplay(1));
+  private readonly savedPreferences = new BehaviorSubject<Preferences | null>(null);
+  private readonly changes = new Subject<void>();
+  readonly changed = this.changes.asObservable();
+  readonly preferences = this.savedPreferences.pipe(
+    switchMap((saved) => (saved ? of(saved) : this.http.get<Preferences>('/api/preferences'))),
+    shareReplay({ bufferSize: 1, refCount: true }),
+  );
+
+  refreshWorkspace(): void {
+    this.changes.next();
+  }
+
+  updatePreferences(data: Preferences): Observable<Preferences> {
+    return this.http.patch<Preferences>('/api/preferences', data).pipe(
+      tap((saved) => {
+        this.savedPreferences.next(saved);
+        this.refreshWorkspace();
+      }),
+    );
+  }
 
   scan(): Observable<ScanResult> {
     return this.http.get<ScanResult>('/api/scan');
@@ -16,6 +45,42 @@ export class ReadyRoomApi {
 
   commitment(id: number): Observable<Commitment> {
     return this.http.get<Commitment>(`/api/commitments/${id}`);
+  }
+
+  commitments(params: Record<string, string>): Observable<Commitment[]> {
+    return this.http.get<Commitment[]>('/api/commitments', { params });
+  }
+
+  createCommitment(data: CommitmentDraft): Observable<Commitment> {
+    return this.http.post<Commitment>('/api/commitments', data);
+  }
+
+  editCommitment(id: number, data: Partial<CommitmentDraft>): Observable<Commitment> {
+    return this.http.patch<Commitment>(`/api/commitments/${id}`, data);
+  }
+
+  captureCapabilities(): Observable<{ available: boolean }> {
+    return this.http.get<{ available: boolean }>('/api/capture/capabilities');
+  }
+
+  extract(source: CaptureSource): Observable<Extraction> {
+    return this.http.post<Extraction>('/api/capture/extract', source);
+  }
+
+  confirmCapture(source: CaptureSource, proposals: CommitmentDraft[]): Observable<Commitment[]> {
+    return this.http.post<Commitment[]>('/api/capture/confirm', { ...source, proposals });
+  }
+
+  recurrences(): Observable<Recurrence[]> {
+    return this.http.get<Recurrence[]>('/api/recurrences');
+  }
+
+  createRecurrence(data: RecurrenceDraft): Observable<Recurrence> {
+    return this.http.post<Recurrence>('/api/recurrences', data);
+  }
+
+  editRecurrence(id: number, data: Partial<RecurrenceDraft>): Observable<Recurrence> {
+    return this.http.patch<Recurrence>(`/api/recurrences/${id}`, data);
   }
 
   source(id: number): Observable<Capture> {
@@ -29,7 +94,7 @@ export class ReadyRoomApi {
   }
 
   reviseDeadline(id: number, deadline: string): Observable<Commitment> {
-    return this.http.patch<Commitment>(`/api/commitments/${id}`, { due_at: deadline });
+    return this.editCommitment(id, { due_at: deadline });
   }
 
   disposition(id: number, action: 'complete' | 'cancel' | 'obe'): Observable<Commitment> {
@@ -40,5 +105,22 @@ export class ReadyRoomApi {
 export function apiErrorMessage(error: unknown): string {
   if (!(error instanceof ApiRequestError)) return 'An unexpected error occurred.';
   const detail: unknown = error.response.error?.detail;
-  return typeof detail === 'string' ? detail : error.message;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((issue: { loc?: unknown[]; msg?: string }) => {
+        const field = issue.loc?.at(-1);
+        return issue.msg
+          ? [
+              typeof field === 'string' && field !== 'body' ? field.replaceAll('_', ' ') : '',
+              issue.msg,
+            ]
+              .filter(Boolean)
+              .join(' — ')
+          : '';
+      })
+      .filter(Boolean);
+    if (messages.length) return messages.join(' ');
+  }
+  return error.message;
 }

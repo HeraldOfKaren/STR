@@ -1,0 +1,21 @@
+<dialog
+  #dialog
+  class="side-panel"
+  [attr.aria-labelledby]="headingId()"
+  (cancel)="close($event)"
+  (close)="closed()"
+>
+  <header class="side-panel-header">
+    <h2 #heading tabindex="-1" [id]="headingId()">{{ title() }}</h2>
+    <button
+      class="button icon-button"
+      type="button"
+      [attr.aria-label]="'Close ' + label()"
+      [attr.aria-disabled]="busy() || null"
+      (click)="close()"
+    >
+      <app-icon name="close" />
+    </button>
+  </header>
+  <ng-content />
+</dialog>

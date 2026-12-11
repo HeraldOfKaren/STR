@@ -52,9 +52,14 @@ export function scanView(scan: ScanResult) {
 
 export function workloadSummary(view: ReturnType<typeof scanView>): string {
   const { conflicts, attention, reconciliation, worthChecking, undatedCount, outsideCount } = view;
-  if (conflicts.length === 1) return 'One commitment has an estimated capacity shortfall.';
+  if (conflicts.length === 1) {
+    const item = conflicts[0];
+    return item.classification === 'OVERDUE'
+      ? `You need more time to catch up on “${item.title}”.`
+      : `“${item.title}” is at risk.`;
+  }
   if (conflicts.length > 1)
-    return `${conflicts.length} commitments have estimated capacity shortfalls.`;
+    return `${conflicts.length} commitments need more time than the Scan can find.`;
   if (attention.length === 1) return 'One commitment needs your attention today.';
   if (attention.length > 1) return `${attention.length} commitments need your attention today.`;
   if (reconciliation.length) return 'Some outstanding commitments need reconciliation.';

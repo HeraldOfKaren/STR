@@ -1,9 +1,11 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { apiErrorInterceptor } from '../../core/interceptors/error.interceptor';
 import { Assessment, Commitment, Preferences, ScanResult } from '../../core/ready-room.models';
 import { ScanComponent } from './scan';
+import { ReadyRoomApi } from '../../core/ready-room.service';
 
 const preferences: Preferences = {
   display_name: 'Maverick',
@@ -120,6 +122,7 @@ describe('Ready Room Scan', () => {
       providers: [
         provideHttpClient(withInterceptors([apiErrorInterceptor])),
         provideHttpClientTesting(),
+        provideRouter([]),
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -226,22 +229,25 @@ describe('Ready Room Scan', () => {
     click('Show 1 more needing attention');
     expect(attention.textContent).toContain('Commitment 5');
     const today = page.querySelector('[aria-labelledby=today-title]')!;
-    expect([...today.querySelectorAll('.title-button')].map((el) => el.textContent?.trim())).toEqual([
-      'Commitment 7',
-      'Commitment 6',
-    ]);
+    expect(
+      [...today.querySelectorAll('.title-button')].map((el) => el.textContent?.trim()),
+    ).toEqual(['Commitment 7', 'Commitment 6']);
     expect(today.textContent).toContain('3 flexible commitments to work on today');
-    expect(page.textContent).toContain('Begin Tue, Dec 8');
-    expect(page.textContent).toContain('Due Dec 9');
+    expect(page.textContent).toContain('Start by tomorrow');
+    expect(page.textContent).toContain('Due Wednesday');
     expect(page.textContent).toContain('1 outside the 30-day assessment window');
     expect(page.textContent).toContain('No deadline is specified.');
 
     const trigger = click('Review workload');
     const dialog = page.querySelector('dialog')!;
     expect(dialog.open).toBe(true);
-    expect(dialog.textContent).toContain('Available capacity in the Scan horizon');
+    expect(dialog.textContent).not.toContain('Available capacity in the Scan horizon');
+    expect(dialog.textContent).toContain('Fits before deadline');
     expect(dialog.textContent).toContain('1 hr 12 min');
-    expect(dialog.textContent).toContain('Estimated 72-minute shortfall.');
+    expect(dialog.textContent).toContain('Estimated shortfall');
+    const link = dialog.querySelector<HTMLAnchorElement>('a')!;
+    expect(link.getAttribute('href')).toContain('review=workload');
+    expect(link.getAttribute('href')).toContain('to_at=2026-12-07T22:00:00Z');
     dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
     fixture.detectChanges();
     expect(dialog.open).toBe(false);
@@ -326,7 +332,7 @@ describe('Ready Room Scan', () => {
     it(`requires explicit confirmation before applying ${action}`, () => {
       load([item(1)]);
       const dialog = openDetail();
-      const label = action === 'obe' ? 'Mark OBE' : 'Cancel commitment';
+      const label = action === 'obe' ? 'No longer relevant (OBE)' : 'Cancel commitment';
       click(label, dialog);
       http.expectNone(`/api/commitments/1/${action}`);
       click('Keep commitment', dialog);
@@ -365,5 +371,13 @@ describe('Ready Room Scan', () => {
     expect(dialog.querySelector('[role=alert]')?.textContent).toContain('Unable to update now.');
     expect(dialog.querySelector('input')?.value).toBe('2026-12-09T09:30');
     expect(dialog.open).toBe(true);
+  });
+
+  it('refreshes the current Scan when Capture or another workspace action changes it', () => {
+    load([]);
+    TestBed.inject(ReadyRoomApi).refreshWorkspace();
+    http.expectOne('/api/scan').flush(result([item(1)]));
+    fixture.detectChanges();
+    expect(page.textContent).toContain('Commitment 1');
   });
 });

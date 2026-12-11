@@ -36,9 +36,15 @@ API timestamps require a UTC offset and are returned in UTC. SQLite stores UTC i
 
 Daily, weekly, monthly, and quarterly recurrences generate from their anchor within the next 30 local calendar dates, including today. Monthly and quarterly patterns clamp to the last day of shorter months, then return to the anchor day when possible. A fixed occurrence starts at `local_time` and has the configured duration in elapsed minutes. A flexible occurrence is due at `local_time`. Set `active` through `PATCH` to pause or resume generation. Edits, reactivation, and timezone changes apply to newly generated dates. Existing occurrences and their histories are retained, and days outside the rolling window are not backfilled.
 
+## Using Ready Room
+
+Ready Room opens to **My Scan**, with priorities, appointments, workload review, and outstanding work to reconcile. **Capture** is available throughout the app. Enter a fixed appointment or flexible commitment manually, or review AI suggestions from a short note or pasted email when extraction is enabled. Switching to manual entry keeps the original note or email with the saved commitment.
+
+Use **All Commitments** to search by title or description, filter active work and history, and edit individual commitments. **Rhythms** manages recurring definitions and shows the next generated occurrence when available. **Preferences** sets the user's timezone, workweek, and capacity reserve. **Print daily brief** previews the current Scan and uses the browser's print dialog to print or save as PDF. The infrastructure counter is still available at `/diagnostics`.
+
 ## AI-assisted capture API
 
-Manual commitments and source captures use the local Ready Room database and are available with or without OpenAI configuration. API clients can optionally send a short note or pasted email for extraction, edit the proposals, and submit only the commitments Maverick confirms. The Angular interface uses its existing workflow.
+Manual commitments and source captures use the local Ready Room database and are available with or without OpenAI configuration. AI-assisted Capture sends the source for extraction and saves only the proposals Maverick explicitly confirms.
 
 Set these values in the backend process environment before startup. Supply the API key through a server-side secret or environment variable. Keep `AI_CAPTURE_ENABLED=false` on the public deployment until access control has been implemented and verified. Use only fictional, nonsensitive demonstration information.
 

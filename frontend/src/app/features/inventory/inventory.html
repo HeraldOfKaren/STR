@@ -1,0 +1,119 @@
+<div class="surface-stack">
+  <header class="feature-header">
+    <div>
+      <h1 #heading tabindex="-1">All Commitments</h1>
+      <p>Find active work and review your history.</p>
+    </div>
+  </header>
+  @if (window) {
+    <p class="feedback">
+      Showing active commitments with a deadline or appointment in the review window. Check what
+      could change to free up time.
+    </p>
+  }
+  @if (timezone(); as zone) {
+    <form class="feature-surface form-fields" (submit)="apply($event)">
+      <label
+        >Search by title or description
+        <input type="search" name="search" [(ngModel)]="search" maxlength="200"
+      /></label>
+      <div class="form-grid">
+        <label
+          >Status
+          <select name="status" [(ngModel)]="status">
+            <option value="active">Active</option>
+            <option value="COMPLETED">Completed</option>
+            <option value="CANCELLED">Cancelled</option>
+            <option value="OBE">Overcome by Events (OBE)</option>
+            <option value="all">All statuses</option>
+          </select></label
+        >
+        <label
+          >Type
+          <select name="type" [(ngModel)]="type">
+            <option value="">All types</option>
+            <option value="FIXED">Fixed appointments</option>
+            <option value="FLEXIBLE">Flexible work</option>
+          </select></label
+        >
+      </div>
+      <details [open]="window || !!from || !!to">
+        <summary>Date range</summary>
+        <div class="form-grid details-fields">
+          <label>From <input type="datetime-local" name="from" [(ngModel)]="from" /></label>
+          <label>Through <input type="datetime-local" name="to" [(ngModel)]="to" /></label>
+        </div>
+        <p class="muted form-note">Times use {{ zone }}.</p>
+      </details>
+      @if (filterError()) {
+        <p class="feedback error" role="alert">{{ filterError() }}</p>
+      }
+      <div class="form-actions">
+        <button class="button primary" type="submit">Apply filters</button>
+        <button class="button text" type="button" (click)="clear()">Clear filters</button>
+      </div>
+    </form>
+  }
+  @if (error()) {
+    <div class="feedback error" role="alert">
+      {{ error() }} <button class="button text" type="button" (click)="retry()">Try again</button>
+    </div>
+  }
+  @if (loading() || (!timezone() && !error())) {
+    <p class="muted" role="status">Loading commitments…</p>
+  }
+  @if (items(); as commitments) {
+    @if (commitments.length) {
+      <ul class="feature-list" aria-label="Commitments">
+        @for (item of commitments; track item.id) {
+          <li>
+            <div>
+              <h2>{{ item.title }}</h2>
+              <p class="feature-meta">
+                {{ item.commitment_type === 'FIXED' ? 'Fixed appointment' : 'Flexible work' }} ·
+                {{ statusLabel[item.status] }}
+                @if (item.start_at && item.end_at && timezone(); as zone) {
+                  · {{ intervalLabel(item.start_at, item.end_at, zone) }}
+                } @else if (item.due_at && timezone(); as zone) {
+                  · Due {{ timestampLabel(item.due_at, zone) }}
+                } @else {
+                  · No deadline
+                }
+                @if (item.remaining_effort_minutes !== null) {
+                  · {{ duration(item.remaining_effort_minutes) }} remaining
+                }
+              </p>
+            </div>
+            <button
+              class="button"
+              type="button"
+              [attr.aria-label]="'Review ' + item.title"
+              (click)="open(item, reviewPanel, $event)"
+            >
+              Review
+            </button>
+          </li>
+        }
+      </ul>
+    } @else if (!loading() && !error()) {
+      <p class="feedback">No commitments match these filters.</p>
+    }
+  }
+</div>
+<app-side-panel
+  #reviewPanel
+  [title]="detailTitle()"
+  headingId="inventory-detail-title"
+  label="commitment review"
+  [busy]="detailSaving()"
+>
+  @if (reviewPanel.visible() && selected(); as item) {
+    <app-commitment-detail
+      [id]="item.id"
+      [timezone]="timezone()!"
+      [assessment]="assessment()"
+      [editable]="true"
+      (reassess)="refreshDetail(item.id)"
+    />
+  }
+</app-side-panel>

@@ -16,6 +16,23 @@
     @if (item.description) {
       <p class="description">{{ item.description }}</p>
     }
+    @if (assessment(); as current) {
+      @if (
+        current.status === item.status &&
+        current.percent_complete === item.percent_complete &&
+        current.due_at === item.due_at &&
+        current.start_at === item.start_at &&
+        current.end_at === item.end_at
+      ) {
+        <section class="assessment" aria-label="Scan assessment">
+          <app-icon name="activity" />
+          <div>
+            <h3>Scan assessment</h3>
+            <p>{{ assessmentCopy(current) }}</p>
+          </div>
+        </section>
+      }
+    }
 
     <dl class="facts">
       <div>
@@ -64,24 +81,6 @@
       </div>
     </dl>
 
-    @if (assessment(); as current) {
-      @if (
-        current.status === item.status &&
-        current.percent_complete === item.percent_complete &&
-        current.due_at === item.due_at &&
-        current.start_at === item.start_at &&
-        current.end_at === item.end_at
-      ) {
-        <section class="assessment" aria-label="Scan assessment">
-          <app-icon name="activity" />
-          <div>
-            <h3>Scan assessment</h3>
-            <p>{{ current.explanation }}</p>
-          </div>
-        </section>
-      }
-    }
-
     @if (error()) {
       <p class="feedback error" id="detail-error" tabindex="-1" role="alert">{{ error() }}</p>
     }
@@ -92,6 +91,37 @@
     }
     @if (saving()) {
       <p class="muted" role="status">Saving change…</p>
+    }
+    @if (editable()) {
+      <div>
+        <button
+          class="button"
+          type="button"
+          id="open-details"
+          [attr.aria-expanded]="editor() === 'details'"
+          [disabled]="saving() || loading() || !!loadError()"
+          (click)="showEditor('details')"
+        >
+          Edit details
+        </button>
+      </div>
+      @if (editor() === 'details' && details(); as draft) {
+        <form id="details-editor" class="editor" (submit)="saveDetails($event)">
+          <fieldset class="form-fields" [disabled]="saving() || loading() || !!loadError()">
+            <app-commitment-fields
+              [value]="draft"
+              (valueChange)="details.set($event)"
+              [timezone]="timezone()"
+            />
+            <div class="form-actions">
+              <button class="button primary" type="submit">Save details</button>
+              <button class="button" type="button" (click)="dismissEditor()">
+                Discard changes
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      }
     }
 
     @if (isActive(item)) {
@@ -186,7 +216,7 @@
               [attr.aria-expanded]="editor() === 'obe'"
               (click)="showEditor('obe')"
             >
-              Mark OBE
+              No longer relevant (OBE)
             </button>
           </div>
           @if (editor() === 'cancel' || editor() === 'obe') {

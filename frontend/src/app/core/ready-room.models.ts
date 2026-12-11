@@ -70,8 +70,7 @@ export interface ScanResult {
   assessments: Assessment[];
 }
 
-export interface Commitment {
-  id: number;
+export interface CommitmentDraft {
   title: string;
   description: string | null;
   commitment_type: CommitmentType;
@@ -80,6 +79,10 @@ export interface Commitment {
   due_at: string | null;
   estimated_effort_minutes: number | null;
   importance: Importance;
+}
+
+export interface Commitment extends CommitmentDraft {
+  id: number;
   capture_id: number | null;
   status: CommitmentStatus;
   percent_complete: number;
@@ -107,6 +110,42 @@ export interface Capture {
   source_type: 'MANUAL' | 'NOTE' | 'EMAIL';
   source_text: string;
   created_at: string;
+}
+
+export interface CaptureSource {
+  source_type: 'NOTE' | 'EMAIL';
+  source_text: string;
+}
+
+export interface Proposal extends CommitmentDraft {
+  source_excerpt: string;
+  effort_is_estimated: boolean;
+  uncertainties: string[];
+}
+
+export interface Extraction {
+  outcome: 'PROPOSALS_FOUND' | 'NO_ACTIONABLE_COMMITMENTS';
+  proposals: Proposal[];
+  uncertainties: string[];
+}
+
+export interface RecurrenceDraft {
+  title: string;
+  description: string | null;
+  commitment_type: CommitmentType;
+  importance: Importance;
+  estimated_effort_minutes: number | null;
+  frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'QUARTERLY';
+  anchor_date: string;
+  local_time: string;
+  duration_minutes: number | null;
+  active: boolean;
+}
+
+export interface Recurrence extends RecurrenceDraft {
+  id: number;
+  created_at: string;
+  updated_at: string;
 }
 
 export const statusLabel: Record<CommitmentStatus, string> = {

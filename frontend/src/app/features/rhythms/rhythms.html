@@ -1,0 +1,186 @@
+<div class="surface-stack">
+  <header class="feature-header">
+    <div>
+      <h1>Rhythms</h1>
+      <p>Set up responsibilities that repeat, so you don’t have to recreate them.</p>
+    </div>
+    <button
+      class="button primary"
+      type="button"
+      [disabled]="!timezone() || saving() || loading()"
+      (click)="open(editor, $event)"
+    >
+      <app-icon name="plus" /> Add rhythm
+    </button>
+  </header>
+  @if (error()) {
+    <div class="feedback error" role="alert">
+      {{ error() }}
+      <button class="button text" type="button" (click)="load()">Refresh rhythms</button>
+    </div>
+  }
+  @if (feedback()) {
+    <p class="feedback success" role="status">{{ feedback() }}</p>
+  }
+  @if (loading()) {
+    <p class="muted" role="status">Loading rhythms…</p>
+  }
+  @if (items(); as rhythms) {
+    @if (rhythms.length) {
+      <ul class="feature-list" aria-label="Recurring commitments">
+        @for (item of rhythms; track item.id) {
+          <li>
+            <div>
+              <h2>{{ item.title }}</h2>
+              <p class="feature-meta">
+                {{ frequencies[item.frequency] }} · {{ item.active ? 'Active' : 'Inactive' }} ·
+                @if (item.commitment_type === 'FIXED') {
+                  Fixed at {{ timeLabel(item.local_time) }}
+                  @if (item.duration_minutes !== null) {
+                    · {{ duration(item.duration_minutes) }}
+                  }
+                } @else {
+                  Flexible · Due at {{ timeLabel(item.local_time) }}
+                  @if (item.estimated_effort_minutes !== null) {
+                    · {{ duration(item.estimated_effort_minutes) }} effort
+                  }
+                }
+              </p>
+              @if (item.active && upcoming().get(item.id); as next) {
+                <p class="feature-meta">
+                  Next generated occurrence {{ timestampLabel(next, timezone()!) }}
+                </p>
+              }
+            </div>
+            <div class="form-actions">
+              <button
+                class="button"
+                type="button"
+                [disabled]="saving() || loading()"
+                [attr.aria-label]="'Edit ' + item.title"
+                (click)="open(editor, $event, item)"
+              >
+                Edit
+              </button>
+              <button
+                class="button text"
+                type="button"
+                [disabled]="saving() || loading()"
+                [attr.aria-label]="(item.active ? 'Pause ' : 'Activate ') + item.title"
+                (click)="toggle(item)"
+              >
+                {{ item.active ? 'Pause' : 'Activate' }}
+              </button>
+            </div>
+          </li>
+        }
+      </ul>
+    } @else if (!loading()) {
+      <p class="feedback">There are no recurring commitments yet.</p>
+    }
+  }
+</div>
+<app-side-panel
+  #editor
+  [title]="editingId() === null ? 'Add rhythm' : 'Edit rhythm'"
+  headingId="rhythm-editor-title"
+  label="rhythm editor"
+  [busy]="saving()"
+>
+  @if (editor.visible() && form(); as draft) {
+    <div class="panel-body surface-stack">
+      <p class="muted">
+        Changes apply to newly generated occurrences. Previously generated commitments stay as they
+        were.
+      </p>
+      @if (editError()) {
+        <p class="feedback error" role="alert">{{ editError() }}</p>
+      }
+      <form (submit)="save($event, editor, draft)">
+        <fieldset class="form-fields" [disabled]="saving()">
+          <label
+            >Title <input name="title" [(ngModel)]="draft.title" maxlength="200" required
+          /></label>
+          <label
+            >Description (optional)
+            <textarea rows="2" name="description" [(ngModel)]="draft.description"></textarea>
+          </label>
+          <div class="form-grid">
+            <label
+              >Frequency
+              <select name="frequency" [(ngModel)]="draft.frequency">
+                <option value="DAILY">Daily</option>
+                <option value="WEEKLY">Weekly</option>
+                <option value="MONTHLY">Monthly</option>
+                <option value="QUARTERLY">Quarterly</option>
+              </select></label
+            >
+            <label
+              >Type
+              <select name="type" [(ngModel)]="draft.commitment_type">
+                <option value="FIXED">Fixed appointment</option>
+                <option value="FLEXIBLE">Flexible work</option>
+              </select></label
+            >
+          </div>
+          <div class="form-grid">
+            <label
+              >First occurrence
+              <input type="date" name="anchor" [(ngModel)]="draft.anchor_date" required
+            /></label>
+            <label
+              >{{ draft.commitment_type === 'FIXED' ? 'Starts at' : 'Due at' }}
+              <input
+                type="time"
+                step="1"
+                name="local_time"
+                [(ngModel)]="draft.local_time"
+                required
+              />
+            </label>
+          </div>
+          <p class="muted form-note">Times use {{ timezone() }}.</p>
+          @if (draft.commitment_type === 'FIXED') {
+            <label
+              >Appointment duration (minutes)
+              <input
+                type="number"
+                name="duration"
+                min="1"
+                max="2147483647"
+                [(ngModel)]="draft.duration_minutes"
+                required
+            /></label>
+          } @else {
+            <label
+              >Estimated effort (minutes)
+              <input
+                type="number"
+                name="effort"
+                min="1"
+                max="2147483647"
+                [(ngModel)]="draft.estimated_effort_minutes"
+                required
+            /></label>
+          }
+          <label
+            >Importance
+            <select name="importance" [(ngModel)]="draft.importance">
+              <option value="NORMAL">Normal</option>
+              <option value="HIGH">High</option>
+              <option value="LOW">Low</option>
+            </select></label
+          >
+          <label class="check-label"
+            ><input type="checkbox" name="active" [(ngModel)]="draft.active" /> Active</label
+          >
+          <div>
+            <button class="button primary" type="submit">
+              {{ saving() ? 'Saving…' : 'Save rhythm' }}
+            </button>
+          </div>
+        </fieldset>
+      </form>
+    </div>
+  }
+</app-side-panel>

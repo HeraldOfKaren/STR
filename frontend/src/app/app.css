@@ -3,6 +3,25 @@
   grid-template-columns: 232px minmax(0, 1fr);
   min-height: 100dvh;
 }
+app-side-panel {
+  display: contents;
+}
+.capture-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.capture-feedback button {
+  min-height: 30px;
+  min-width: 30px;
+  padding: 4px;
+  font-size: 16px;
+}
+.capture-button:hover {
+  background: var(--navigation-active);
+}
 .sidebar {
   position: sticky;
   top: 0;

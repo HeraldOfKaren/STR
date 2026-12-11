@@ -57,12 +57,19 @@
           </h2>
           <p>
             @if (overview.conflicts.length === 1) {
-              <strong>{{ overview.conflicts[0].title }}.</strong>
+              About <strong>{{ duration(current.totals.estimated_shortfall_minutes) }}</strong> more
+              time needed
+              @if (overview.conflicts[0].classification === 'OVERDUE') {
+                to catch up on this commitment.
+              } @else if (overview.conflicts[0].due_at; as deadline) {
+                before the deadline {{ deadlineCopy(deadline, zone(), current.horizon_start) }}.
+              } @else {
+                before the deadline.
+              }
+            } @else {
+              About <strong>{{ duration(current.totals.estimated_shortfall_minutes) }}</strong> more
+              time needed across {{ overview.conflicts.length }} commitments.
             }
-            Estimated shortfall of
-            <strong>{{ duration(current.totals.estimated_shortfall_minutes) }}</strong> across
-            {{ overview.conflicts.length }}
-            {{ overview.conflicts.length === 1 ? 'commitment' : 'commitments' }}.
           </p>
         </div>
         <button class="button" type="button" (click)="openGroup('workload', $event)">
@@ -97,7 +104,7 @@
                     <span>{{ duration(item.remaining_effort_minutes) }} remaining</span>
                   }
                 </div>
-                <p class="explanation">{{ item.explanation }}</p>
+                <p class="explanation">{{ assessmentCopy(item) }}</p>
               </div>
               <button
                 class="button"
@@ -191,10 +198,15 @@
                   <h3>{{ item.title }}</h3>
                   <div class="metadata">
                     @if (item.attention_date) {
-                      <span class="begin">Begin {{ dateLabel(item.attention_date) }}</span>
+                      <span class="begin"
+                        >Start by
+                        {{ localDateCopy(item.attention_date, current.horizon_start) }}</span
+                      >
                     }
                     @if (item.due_at) {
-                      <span>Due {{ timestampLabel(item.due_at, zone()) }}</span>
+                      <span
+                        >Due {{ deadlineCopy(item.due_at, zone(), current.horizon_start) }}</span
+                      >
                     }
                     @if (item.start_at && item.end_at) {
                       <span>Fixed · {{ intervalLabel(item.start_at, item.end_at, zone()) }}</span>
@@ -244,9 +256,7 @@
           <h2 id="reconciliation-title">Reconcile outstanding work</h2>
           <p>
             {{ overview.reconciliation.length }}
-            {{
-              overview.reconciliation.length === 1 ? 'commitment has' : 'commitments have'
-            }}
+            {{ overview.reconciliation.length === 1 ? 'commitment has' : 'commitments have' }}
             passed a deadline or scheduled end. Check what still needs to be done.
           </p>
         </div>
@@ -359,52 +369,66 @@
     } @else if (view(); as overview) {
       <div class="panel-content">
         @if (selected.kind === 'workload') {
-          <p>Review the commitments with an estimated shortfall to see what could change.</p>
-          @if (scan(); as current) {
-            <dl class="capacity">
-              <div>
-                <dt>Available capacity in the Scan horizon</dt>
-                <dd>{{ duration(current.totals.available_capacity_minutes) }}</dd>
-              </div>
-              <div>
-                <dt>Estimated total shortfall</dt>
-                <dd>{{ duration(current.totals.estimated_shortfall_minutes) }}</dd>
-              </div>
-            </dl>
-          }
+          <p>
+            Update your progress, revise a deadline, or review other commitments that could free up
+            time.
+          </p>
           @for (item of overview.conflicts; track item.commitment_id) {
             <article class="panel-item">
               <h3>{{ item.title }}</h3>
               @if (item.due_at) {
                 <p class="metadata">Due {{ timestampLabel(item.due_at, zone()) }}</p>
               }
-              <div class="metadata">
+              <dl class="capacity">
                 @if (item.remaining_effort_minutes !== null) {
-                  <span>{{ duration(item.remaining_effort_minutes) }} remaining</span>
+                  <div>
+                    <dt>Work remaining</dt>
+                    <dd>{{ duration(item.remaining_effort_minutes) }}</dd>
+                  </div>
                 }
                 @if (item.allocated_minutes !== null) {
-                  <span
-                    >{{ duration(item.allocated_minutes) }}
-                    {{
-                      item.classification === 'OVERDUE'
-                        ? 'fits in recovery'
-                        : 'fits before deadline'
-                    }}</span
-                  >
+                  <div>
+                    <dt>
+                      {{
+                        item.classification === 'OVERDUE'
+                          ? 'Fits in recovery'
+                          : 'Fits before deadline'
+                      }}
+                    </dt>
+                    <dd>{{ duration(item.allocated_minutes) }}</dd>
+                  </div>
                 }
                 @if (item.unallocated_minutes !== null) {
-                  <span>{{ duration(item.unallocated_minutes) }} estimated shortfall</span>
+                  <div>
+                    <dt>Estimated shortfall</dt>
+                    <dd>{{ duration(item.unallocated_minutes) }}</dd>
+                  </div>
+                }
+              </dl>
+              @if (item.remaining_effort_minutes && item.allocated_minutes !== null) {
+                <div class="capacity-bar" aria-hidden="true">
+                  <span [style.width.%]="accommodated(item)"></span>
+                </div>
+              }
+              <div class="form-actions">
+                <button
+                  class="button text"
+                  type="button"
+                  [attr.aria-label]="'Review ' + item.title"
+                  (click)="openCommitment(item.commitment_id, $event)"
+                >
+                  Review commitment <app-icon name="arrow" />
+                </button>
+                @if (scan(); as current) {
+                  <a
+                    class="button text"
+                    routerLink="/commitments"
+                    [queryParams]="competingWindow(item, current)"
+                  >
+                    Review competing commitments
+                  </a>
                 }
               </div>
-              <p class="explanation">{{ item.explanation }}</p>
-              <button
-                class="button text"
-                type="button"
-                [attr.aria-label]="'Review ' + item.title"
-                (click)="openCommitment(item.commitment_id, $event)"
-              >
-                Review commitment <app-icon name="arrow" />
-              </button>
             </article>
           } @empty {
             <p class="feedback">The current Scan has no estimated workload conflicts.</p>
@@ -429,7 +453,7 @@
                   <span>{{ duration(item.remaining_effort_minutes) }} remaining</span>
                 }
               </div>
-              <p class="explanation">{{ item.explanation }}</p>
+              <p class="explanation">{{ assessmentCopy(item) }}</p>
               <button
                 class="button text"
                 type="button"

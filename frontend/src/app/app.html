@@ -5,8 +5,12 @@
     <span><strong>Ready Room</strong><small>Stay ahead of the day.</small></span>
   </a>
   <nav aria-label="Main navigation">
-    <button class="capture-button" type="button" disabled>
-      <app-icon name="plus" /> Capture <small>Soon</small>
+    <button
+      class="capture-button"
+      type="button"
+      (click)="captureMessage.set(''); capturePanel.open($event)"
+    >
+      <app-icon name="plus" /> Capture
     </button>
     <a
       class="nav-item"
@@ -40,6 +44,19 @@
 </aside>
 <div class="application">
   <main id="main-content" tabindex="-1">
+    @if (captureMessage()) {
+      <div class="capture-feedback feedback success">
+        <p role="status">{{ captureMessage() }}</p>
+        <button
+          class="button icon-button"
+          type="button"
+          aria-label="Dismiss capture confirmation"
+          (click)="captureMessage.set('')"
+        >
+          <app-icon name="close" />
+        </button>
+      </div>
+    }
     <router-outlet />
   </main>
   @if (version(); as sha) {
@@ -48,17 +65,43 @@
     </footer>
   }
 </div>
+<app-side-panel
+  #capturePanel
+  title="Capture a commitment"
+  headingId="capture-title"
+  label="capture"
+  [busy]="captureSaving()"
+>
+  @if (capturePanel.visible()) {
+    <app-capture (captured)="captured($event, capturePanel)" />
+  }
+</app-side-panel>
 <ng-template #futureLinks>
-  <button class="nav-item" type="button" disabled>
-    <app-icon name="list" /> All Commitments <small>Soon</small>
-  </button>
-  <button class="nav-item" type="button" disabled>
-    <app-icon name="repeat" /> Rhythms <small>Soon</small>
-  </button>
-  <button class="nav-item" type="button" disabled>
-    <app-icon name="settings" /> Preferences <small>Soon</small>
-  </button>
-  <button class="nav-item" type="button" disabled>
-    <app-icon name="print" /> Print daily brief <small>Soon</small>
-  </button>
+  <a
+    class="nav-item"
+    routerLink="/commitments"
+    routerLinkActive="active"
+    ariaCurrentWhenActive="page"
+  >
+    <app-icon name="list" /> All Commitments
+  </a>
+  <a class="nav-item" routerLink="/rhythms" routerLinkActive="active" ariaCurrentWhenActive="page">
+    <app-icon name="repeat" /> Rhythms
+  </a>
+  <a
+    class="nav-item"
+    routerLink="/preferences"
+    routerLinkActive="active"
+    ariaCurrentWhenActive="page"
+  >
+    <app-icon name="settings" /> Preferences
+  </a>
+  <a
+    class="nav-item"
+    routerLink="/daily-brief"
+    routerLinkActive="active"
+    ariaCurrentWhenActive="page"
+  >
+    <app-icon name="print" /> Print daily brief
+  </a>
 </ng-template>

@@ -1,0 +1,102 @@
+<div class="form-fields">
+  <label
+    >Commitment title
+    <input
+      [ngModel]="value().title"
+      (ngModelChange)="update('title', $event)"
+      [ngModelOptions]="standalone"
+      maxlength="200"
+      required
+    />
+  </label>
+  <label
+    >Type
+    <select
+      [ngModel]="value().type"
+      (ngModelChange)="update('type', $event)"
+      [ngModelOptions]="standalone"
+    >
+      <option value="FLEXIBLE">Flexible work</option>
+      <option value="FIXED">Fixed appointment</option>
+    </select>
+  </label>
+  <p class="muted form-note">Dates and times use {{ timezone() }}.</p>
+  @if (value().type === 'FIXED') {
+    <div class="form-grid">
+      <label
+        >Starts
+        <input
+          type="datetime-local"
+          [ngModel]="value().start"
+          (ngModelChange)="update('start', $event)"
+          [ngModelOptions]="standalone"
+          required
+      /></label>
+      <label
+        >Ends
+        <input
+          type="datetime-local"
+          [ngModel]="value().end"
+          (ngModelChange)="update('end', $event)"
+          [ngModelOptions]="standalone"
+          required
+      /></label>
+    </div>
+  } @else {
+    <div class="form-grid">
+      <label
+        >Deadline (optional)
+        <input
+          type="datetime-local"
+          [ngModel]="value().due"
+          (ngModelChange)="update('due', $event)"
+          [ngModelOptions]="standalone"
+      /></label>
+      <label
+        >Estimated effort (minutes)
+        <input
+          type="number"
+          min="1"
+          max="2147483647"
+          step="1"
+          [ngModel]="value().effort"
+          (ngModelChange)="update('effort', $event)"
+          [ngModelOptions]="standalone"
+          required
+      /></label>
+    </div>
+  }
+  <details>
+    <summary>
+      {{
+        proposal()
+          ? 'Importance (' + value().importance.toLowerCase() + '), description and source'
+          : 'Importance and description'
+      }}
+    </summary>
+    <div class="form-fields details-fields">
+      <label
+        >Importance
+        <select
+          [ngModel]="value().importance"
+          (ngModelChange)="update('importance', $event)"
+          [ngModelOptions]="standalone"
+        >
+          <option value="NORMAL">Normal</option>
+          <option value="HIGH">High</option>
+          <option value="LOW">Low</option>
+        </select>
+      </label>
+      <label
+        >Description (optional)
+        <textarea
+          rows="3"
+          [ngModel]="value().description"
+          (ngModelChange)="update('description', $event)"
+          [ngModelOptions]="standalone"
+        ></textarea>
+      </label>
+      <ng-content />
+    </div>
+  </details>
+</div>

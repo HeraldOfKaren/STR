@@ -1,0 +1,178 @@
+<div class="panel-body surface-stack">
+  <div class="segmented" role="group" aria-label="Capture mode">
+    @for (option of modes; track option.value) {
+      <button
+        type="button"
+        [attr.aria-pressed]="mode() === option.value"
+        [disabled]="saving() || extracting()"
+        (click)="selectMode(option.value)"
+      >
+        {{ option.label }}
+      </button>
+    }
+  </div>
+  @if (preferenceError()) {
+    <div class="feedback error" role="alert">
+      {{ preferenceError() }}
+      <button class="button text" type="button" (click)="loadPreferences()">Retry timezone</button>
+    </div>
+  }
+  @if (!timezone() && !preferenceError()) {
+    <p class="muted" role="status">Loading your timezone…</p>
+  }
+  @if (error()) {
+    <p class="feedback error" id="capture-error" tabindex="-1" role="alert">{{ error() }}</p>
+  }
+  @if (mode() === 'MANUAL') {
+    @if (timezone(); as zone) {
+      <form class="surface-stack" (submit)="saveManual($event)">
+        <fieldset class="form-fields" [disabled]="saving()">
+          <app-commitment-fields [(value)]="manual" [timezone]="zone" />
+          @if (keptSource(); as source) {
+            <details>
+              <summary>
+                Original {{ source.source_type === 'EMAIL' ? 'email' : 'note' }} will be saved
+              </summary>
+              <p class="preserve-text">{{ source.source_text }}</p>
+            </details>
+          }
+          <div>
+            <button class="button primary" type="submit">
+              {{ saving() ? 'Saving…' : 'Add commitment' }}
+            </button>
+          </div>
+        </fieldset>
+      </form>
+    }
+  } @else {
+    <p class="muted">Use fictional, nonsensitive information for this demonstration.</p>
+    @if (capabilityError()) {
+      <div class="feedback error" role="alert">
+        {{ capabilityError() }}
+        <button class="button text" type="button" (click)="checkCapabilities()">
+          Retry availability
+        </button>
+      </div>
+    } @else if (available() === false) {
+      <p class="feedback">
+        <app-icon name="alert" /> AI-assisted extraction is not configured. Use manual entry to keep
+        this text with your commitment.
+      </p>
+    } @else if (available() === null) {
+      <p class="muted" role="status">Checking AI availability…</p>
+    }
+    <form class="form-fields" (submit)="identify($event)">
+      <label
+        >{{ mode() === 'EMAIL' ? 'Email text' : 'Quick note text' }}
+        <textarea
+          #source
+          rows="7"
+          maxlength="8000"
+          required
+          [value]="text()"
+          [readOnly]="extracting() || saving()"
+          (input)="updateText(source.value)"
+          [placeholder]="
+            mode() === 'EMAIL'
+              ? 'Paste the email containing your commitments.'
+              : 'What’s on your mind?'
+          "
+        ></textarea>
+      </label>
+      <div class="form-actions">
+        @if (available()) {
+          <button
+            class="button primary"
+            type="submit"
+            [disabled]="extracting() || saving() || !timezone() || !text().trim()"
+          >
+            Identify commitments
+          </button>
+        }
+        <button
+          class="button"
+          type="button"
+          [disabled]="extracting() || saving()"
+          (click)="selectMode('MANUAL')"
+        >
+          Enter manually
+        </button>
+      </div>
+    </form>
+    @if (extracting()) {
+      <p class="muted" role="status">Reading your text and identifying commitments…</p>
+    }
+    @if (suggestions(); as reviewed) {
+      <section class="surface-stack" aria-labelledby="capture-suggestions">
+        <h3 id="capture-suggestions" tabindex="-1">AI suggestions</h3>
+        @if (uncertainties().length) {
+          <div class="notice">
+            <strong><app-icon name="alert" /> Check these assumptions</strong>
+            <ul>
+              @for (note of uncertainties(); track $index) {
+                <li>{{ note }}</li>
+              }
+            </ul>
+          </div>
+        }
+        @if (reviewed.length && timezone(); as zone) {
+          <p>Review and edit the suggestions before adding them.</p>
+          <form class="surface-stack" (submit)="confirm($event)">
+            @for (item of reviewed; track item.id; let index = $index) {
+              <fieldset class="form-fields proposal" [disabled]="saving()">
+                <legend>Suggestion {{ index + 1 }}</legend>
+                @if (item.proposal.uncertainties.length || item.proposal.effort_is_estimated) {
+                  <div class="notice">
+                    <strong><app-icon name="alert" /> Needs your review</strong>
+                    <ul>
+                      @for (note of item.proposal.uncertainties; track $index) {
+                        <li>{{ note }}</li>
+                      }
+                      @if (item.proposal.effort_is_estimated) {
+                        <li>The effort is an AI estimate.</li>
+                      }
+                    </ul>
+                  </div>
+                }
+                <app-commitment-fields
+                  [value]="item.form"
+                  (valueChange)="changeProposal(item.id, $event)"
+                  [timezone]="zone"
+                  [proposal]="true"
+                >
+                  @if (item.proposal.source_excerpt) {
+                    <p class="muted form-note">Source excerpt</p>
+                    <p class="preserve-text">{{ item.proposal.source_excerpt }}</p>
+                  }
+                </app-commitment-fields>
+                <button
+                  class="button text"
+                  type="button"
+                  [attr.aria-label]="'Remove suggestion ' + (index + 1)"
+                  (click)="remove(item.id)"
+                >
+                  Remove suggestion
+                </button>
+              </fieldset>
+            }
+            <div>
+              <button class="button primary" type="submit" [disabled]="saving()">
+                {{
+                  saving()
+                    ? 'Saving…'
+                    : 'Confirm ' +
+                      reviewed.length +
+                      (reviewed.length === 1 ? ' commitment' : ' commitments')
+                }}
+              </button>
+            </div>
+          </form>
+        } @else {
+          <p class="feedback">
+            No commitments to confirm. You can revise the text or enter a commitment manually.
+          </p>
+        }
+      </section>
+    }
+  }
+</div>

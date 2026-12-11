@@ -1,0 +1,97 @@
+<div class="surface-stack">
+  <header class="feature-header">
+    <div>
+      <h1>Preferences</h1>
+      <p>Set your timezone and the working time the Scan can plan around.</p>
+    </div>
+  </header>
+  @if (error()) {
+    <div class="feedback error" role="alert">
+      {{ error() }}
+      @if (!draft()) {
+        <button class="button text" type="button" (click)="load()">Try again</button>
+      }
+    </div>
+  }
+  @if (feedback()) {
+    <p class="feedback success" role="status">{{ feedback() }}</p>
+  }
+  @if (draft(); as settings) {
+    <form class="feature-surface" (submit)="save($event, settings)">
+      <fieldset class="form-fields" [disabled]="saving()">
+        <div class="form-grid">
+          <label
+            >Display name
+            <input name="display_name" [(ngModel)]="settings.display_name" maxlength="200" required
+          /></label>
+          <label
+            >Timezone
+            <input name="timezone" list="available-zones" [(ngModel)]="settings.timezone" required
+          /></label>
+        </div>
+        <datalist id="available-zones">
+          @for (zone of zones; track zone) {
+            <option [value]="zone"></option>
+          }
+        </datalist>
+        <div class="form-grid">
+          <label
+            >Workday starts
+            <input
+              type="time"
+              name="workday_start"
+              step="1"
+              [(ngModel)]="settings.workday_start"
+              required
+          /></label>
+          <label
+            >Workday ends
+            <input
+              type="time"
+              name="workday_end"
+              step="1"
+              [(ngModel)]="settings.workday_end"
+              required
+          /></label>
+        </div>
+        <fieldset class="working-days">
+          <legend>Working days</legend>
+          @for (day of days; track day; let index = $index) {
+            <label
+              ><input
+                #workingDay
+                type="checkbox"
+                [checked]="settings.working_days.includes(index)"
+                (change)="toggleDay(index, workingDay.checked)"
+              />
+              {{ day }}</label
+            >
+          }
+        </fieldset>
+        <label
+          >Capacity reserve (%)
+          <input
+            type="number"
+            name="capacity_reserve_percent"
+            min="0"
+            max="100"
+            step="1"
+            [(ngModel)]="settings.capacity_reserve_percent"
+            aria-describedby="reserve-help"
+            required
+        /></label>
+        <p class="muted form-note" id="reserve-help">
+          Keep some of your working time available for unexpected demands. The default is 20% of
+          working time that is otherwise unoccupied.
+        </p>
+        <div>
+          <button class="button primary" type="submit">
+            {{ saving() ? 'Saving…' : 'Save preferences' }}
+          </button>
+        </div>
+      </fieldset>
+    </form>
+  } @else if (!error()) {
+    <p class="muted" role="status">Loading preferences…</p>
+  }
+</div>

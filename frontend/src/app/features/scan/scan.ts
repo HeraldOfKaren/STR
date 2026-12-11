@@ -11,10 +11,19 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { Assessment, ScanResult } from '../../core/ready-room.models';
 import { apiErrorMessage, ReadyRoomApi } from '../../core/ready-room.service';
-import { dateLabel, duration, hourOfDay, intervalLabel, timestampLabel } from '../../shared/format';
+import { assessmentCopy, deadlineCopy, localDateCopy } from '../../shared/assessment-copy';
+import {
+  dateLabel,
+  deadlineInstant,
+  duration,
+  hourOfDay,
+  intervalLabel,
+  timestampLabel,
+} from '../../shared/format';
 import { Icon } from '../../shared/icon';
 import { CommitmentDetail } from '../commitment-detail/commitment-detail';
 import { PREVIEW_LIMIT, scanView, workloadSummary } from './scan-view';
@@ -25,7 +34,7 @@ type Expansion = 'attention' | 'horizon' | 'review';
 
 @Component({
   selector: 'app-scan',
-  imports: [Icon, CommitmentDetail],
+  imports: [Icon, CommitmentDetail, RouterLink],
   templateUrl: './scan.html',
   styleUrl: './scan.css',
 })
@@ -77,10 +86,31 @@ export class ScanComponent implements OnInit {
   protected readonly timestampLabel = timestampLabel;
   protected readonly intervalLabel = intervalLabel;
   protected readonly workloadSummary = workloadSummary;
+  protected readonly assessmentCopy = assessmentCopy;
+  protected readonly localDateCopy = localDateCopy;
+  protected readonly deadlineCopy = deadlineCopy;
   protected readonly detailSaving = computed(() => this.detail()?.saving() ?? false);
+
+  protected accommodated(item: Assessment): number {
+    return item.remaining_effort_minutes
+      ? (100 * (item.allocated_minutes ?? 0)) / item.remaining_effort_minutes
+      : 0;
+  }
+
+  protected competingWindow(item: Assessment, current: ScanResult) {
+    const overdue = item.classification === 'OVERDUE';
+    return {
+      review: 'workload',
+      from_at: current.as_of,
+      to_at: overdue
+        ? deadlineInstant(`${current.horizon_end}T23:59`, current.timezone)
+        : item.due_at,
+    };
+  }
 
   ngOnInit(): void {
     this.refresh();
+    this.api.changed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refresh(true));
   }
 
   protected refresh(afterMutation = false): void {

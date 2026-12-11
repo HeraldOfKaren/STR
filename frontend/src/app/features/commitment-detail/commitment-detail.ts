@@ -29,12 +29,19 @@ import {
   wallTime,
 } from '../../shared/format';
 import { Icon } from '../../shared/icon';
+import { assessmentCopy } from '../../shared/assessment-copy';
+import {
+  commitmentForm,
+  CommitmentFields,
+  CommitmentForm,
+  commitmentPayload,
+} from '../../shared/commitment-fields';
 
-type Editor = 'deadline' | 'cancel' | 'obe';
+type Editor = 'deadline' | 'cancel' | 'obe' | 'details';
 
 @Component({
   selector: 'app-commitment-detail',
-  imports: [Icon],
+  imports: [Icon, CommitmentFields],
   templateUrl: './commitment-detail.html',
   styleUrl: './commitment-detail.css',
 })
@@ -42,6 +49,7 @@ export class CommitmentDetail implements OnInit {
   readonly id = input.required<number>();
   readonly timezone = input.required<string>();
   readonly assessment = input<Assessment>();
+  readonly editable = input(false);
   readonly reassess = output<void>();
   readonly saving = signal(false);
 
@@ -61,6 +69,8 @@ export class CommitmentDetail implements OnInit {
   protected readonly source = signal<Capture | null>(null);
   protected readonly loadingSource = signal(false);
   protected readonly sourceError = signal('');
+  protected readonly details = signal<CommitmentForm | null>(null);
+  protected readonly assessmentCopy = assessmentCopy;
 
   protected readonly progressOptions = [
     { value: 0, label: 'Not started' },
@@ -101,7 +111,7 @@ export class CommitmentDetail implements OnInit {
     const previous = this.commitment();
     if (previous && previous.capture_id !== item.capture_id) this.source.set(null);
     this.commitment.set(item);
-    if (!keepDraft || !isActive(item)) {
+    if (!keepDraft || (!isActive(item) && this.editor() !== 'details')) {
       this.progress.set(item.percent_complete);
       this.editor.set(null);
     }
@@ -145,7 +155,17 @@ export class CommitmentDetail implements OnInit {
       const current = this.commitment()?.due_at;
       this.deadline.set(current ? wallTime(current, this.timezone()) : '');
     }
-    this.focus(editor === 'deadline' ? '#deadline-input' : '#keep-commitment');
+    if (editor === 'details') {
+      const current = this.commitment();
+      if (current) this.details.set(commitmentForm(current, this.timezone()));
+    }
+    this.focus(
+      editor === 'details'
+        ? '#details-editor input'
+        : editor === 'deadline'
+          ? '#deadline-input'
+          : '#keep-commitment',
+    );
   }
 
   protected dismissEditor(): void {
@@ -164,6 +184,21 @@ export class CommitmentDetail implements OnInit {
     }
   }
 
+  protected saveDetails(event: Event): void {
+    event.preventDefault();
+    const details = this.details();
+    if (!this.editable() || !details) return;
+    try {
+      this.save(
+        this.api.editCommitment(this.id(), commitmentPayload(details, this.timezone())),
+        'Commitment updated.',
+        true,
+      );
+    } catch (error) {
+      this.error.set((error as Error).message);
+    }
+  }
+
   protected disposition(action: 'complete' | 'cancel' | 'obe'): void {
     const messages = {
       complete: 'Completion confirmed.',
@@ -174,9 +209,15 @@ export class CommitmentDetail implements OnInit {
     this.save(this.api.disposition(this.id(), action), messages[action]);
   }
 
-  private save(request: Observable<Commitment>, message: string): void {
+  private save(request: Observable<Commitment>, message: string, editing = false): void {
     const current = this.commitment();
-    if (!current || !isActive(current) || this.saving() || this.loading() || this.loadError())
+    if (
+      !current ||
+      (!editing && !isActive(current)) ||
+      this.saving() ||
+      this.loading() ||
+      this.loadError()
+    )
       return;
     this.saving.set(true);
     this.error.set('');
@@ -189,7 +230,9 @@ export class CommitmentDetail implements OnInit {
       .subscribe({
         next: (item) => {
           this.applyCommitment(item);
-          this.feedback.set(item.status === 'COMPLETED' ? 'Completion confirmed.' : message);
+          this.feedback.set(
+            !editing && item.status === 'COMPLETED' ? 'Completion confirmed.' : message,
+          );
           this.focus('#detail-feedback');
           this.reassess.emit();
         },

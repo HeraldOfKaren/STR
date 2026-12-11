@@ -1,0 +1,137 @@
+<div class="surface-stack">
+  <header class="feature-header no-print">
+    <div>
+      <h1>Print daily brief</h1>
+      <p>Preview the current Scan before printing or saving it as a PDF.</p>
+    </div>
+    <button
+      class="button primary"
+      type="button"
+      [disabled]="!scan() || loading() || !!error()"
+      (click)="print()"
+    >
+      <app-icon name="print" /> Print brief
+    </button>
+  </header>
+  @if (error()) {
+    <div class="feedback error no-print" role="alert">
+      {{ error() }} <button class="button text" type="button" (click)="load()">Try again</button>
+    </div>
+  }
+  @if (loading()) {
+    <p class="muted no-print" role="status">Loading the daily brief…</p>
+  }
+  @if (scan(); as current) {
+    @if (view(); as brief) {
+      <article class="brief feature-surface" aria-label="Daily brief preview">
+        <header>
+          <h2>Ready Room</h2>
+          <p>
+            Daily brief
+            @if (name()) {
+              · {{ name() }}
+            }
+            · {{ dateLabel(current.horizon_start, true) }}
+          </p>
+        </header>
+        @if (!brief.activeCount) {
+          <p>You have no outstanding commitments.</p>
+        }
+        @if (brief.conflicts.length) {
+          <section>
+            <h3>Workload conflicts</h3>
+            <ul>
+              @for (item of brief.conflicts; track item.commitment_id) {
+                <li>
+                  <strong>{{ item.title }}</strong>
+                  @if (item.due_at) {
+                    · Due {{ deadlineCopy(item.due_at, current.timezone, current.horizon_start) }}
+                  }
+                  @if (item.unallocated_minutes !== null) {
+                    · About {{ duration(item.unallocated_minutes) }} more needed
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+        }
+        @if (brief.attention.length) {
+          <section>
+            <h3>Needs attention today</h3>
+            <ul>
+              @for (item of brief.attention; track item.commitment_id) {
+                <li>
+                  <strong>{{ item.title }}</strong>
+                  @if (item.classification === 'OVERDUE') {
+                    · Past deadline
+                  }
+                  @if (item.due_at) {
+                    · Due {{ deadlineCopy(item.due_at, current.timezone, current.horizon_start) }}
+                  }
+                  @if (item.remaining_effort_minutes !== null) {
+                    · {{ duration(item.remaining_effort_minutes) }} remaining
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+        }
+        @if (brief.today.length) {
+          <section>
+            <h3>Today’s fixed appointments</h3>
+            <ul>
+              @for (item of brief.today; track item.commitment_id) {
+                <li>
+                  <strong>{{ item.title }}</strong>
+                  @if (item.start_at && item.end_at) {
+                    · {{ intervalLabel(item.start_at, item.end_at, current.timezone, false) }}
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+        }
+        @if (brief.horizon.length) {
+          <section>
+            <h3>On the horizon</h3>
+            <ul>
+              @for (item of brief.horizon.slice(0, limit); track item.commitment_id) {
+                <li>
+                  <strong>{{ item.title }}</strong>
+                  @if (item.attention_date) {
+                    · Start by {{ localDateCopy(item.attention_date, current.horizon_start) }}
+                  }
+                  @if (item.due_at) {
+                    · Due {{ deadlineCopy(item.due_at, current.timezone, current.horizon_start) }}
+                  }
+                  @if (item.start_at && item.end_at) {
+                    · {{ intervalLabel(item.start_at, item.end_at, current.timezone) }}
+                  }
+                  @if (item.remaining_effort_minutes !== null) {
+                    · {{ duration(item.remaining_effort_minutes) }} remaining
+                  }
+                </li>
+              }
+            </ul>
+            @if (brief.horizon.length > limit) {
+              <p>{{ brief.horizon.length - limit }} more upcoming in My Scan.</p>
+            }
+          </section>
+        }
+        @if (brief.reconciliation.length) {
+          <section>
+            <h3>Reconcile outstanding work</h3>
+            <p>
+              {{ brief.reconciliation.length }}
+              {{ brief.reconciliation.length === 1 ? 'commitment has' : 'commitments have' }} passed
+              a deadline or scheduled end.
+            </p>
+          </section>
+        }
+        <p class="generated">
+          Generated {{ timestampLabel(current.as_of, current.timezone) }} · {{ current.timezone }}
+        </p>
+      </article>
+    }
+  }
+</div>
