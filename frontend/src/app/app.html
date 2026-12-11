@@ -1,1 +1,64 @@
-<router-outlet />
+<a class="skip-link" href="#main-content">Skip to main content</a>
+<aside class="sidebar">
+  <a class="brand" routerLink="/">
+    <span class="brand-mark"><app-icon name="compass" /></span>
+    <span><strong>Ready Room</strong><small>Stay ahead of the day.</small></span>
+  </a>
+  <nav aria-label="Main navigation">
+    <button class="capture-button" type="button" disabled>
+      <app-icon name="plus" /> Capture <small>Soon</small>
+    </button>
+    <a
+      class="nav-item"
+      routerLink="/"
+      routerLinkActive="active"
+      [routerLinkActiveOptions]="{ exact: true }"
+      ariaCurrentWhenActive="page"
+    >
+      <app-icon name="scan" /> My Scan
+    </a>
+    <div class="future-desktop"><ng-container [ngTemplateOutlet]="futureLinks" /></div>
+    <details class="future-mobile">
+      <summary>More</summary>
+      <ng-container [ngTemplateOutlet]="futureLinks" />
+    </details>
+  </nav>
+  <div class="sidebar-end">
+    @if (displayName(); as name) {
+      <div class="identity">
+        <span><app-icon name="user" /></span><strong>{{ name }}</strong>
+      </div>
+    }
+    <a
+      class="diagnostics"
+      routerLink="/diagnostics"
+      routerLinkActive="current"
+      ariaCurrentWhenActive="page"
+      >Diagnostics</a
+    >
+  </div>
+</aside>
+<div class="application">
+  <main id="main-content" tabindex="-1">
+    <router-outlet />
+  </main>
+  @if (version(); as sha) {
+    <footer>
+      Ready Room <span aria-hidden="true">·</span> Build <code>{{ sha }}</code>
+    </footer>
+  }
+</div>
+<ng-template #futureLinks>
+  <button class="nav-item" type="button" disabled>
+    <app-icon name="list" /> All Commitments <small>Soon</small>
+  </button>
+  <button class="nav-item" type="button" disabled>
+    <app-icon name="repeat" /> Rhythms <small>Soon</small>
+  </button>
+  <button class="nav-item" type="button" disabled>
+    <app-icon name="settings" /> Preferences <small>Soon</small>
+  </button>
+  <button class="nav-item" type="button" disabled>
+    <app-icon name="print" /> Print daily brief <small>Soon</small>
+  </button>
+</ng-template>

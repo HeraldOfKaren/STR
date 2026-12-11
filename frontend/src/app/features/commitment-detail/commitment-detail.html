@@ -1,0 +1,242 @@
+@if (loading() && !commitment()) {
+  <p role="status" class="muted">Loading commitment…</p>
+}
+@if (loadError()) {
+  <div class="feedback error" role="alert">
+    {{ loadError() }}
+    <button class="button text" type="button" (click)="load(true)">Reload commitment</button>
+  </div>
+}
+@if (commitment(); as item) {
+  <div class="detail">
+    <p class="type">
+      <app-icon [name]="item.commitment_type === 'FIXED' ? 'calendar' : 'list'" />
+      {{ item.commitment_type === 'FIXED' ? 'Fixed appointment' : 'Flexible commitment' }}
+    </p>
+    @if (item.description) {
+      <p class="description">{{ item.description }}</p>
+    }
+
+    <dl class="facts">
+      <div>
+        <dt>{{ item.commitment_type === 'FIXED' ? 'Scheduled interval' : 'Deadline' }}</dt>
+        <dd>
+          @if (item.start_at && item.end_at) {
+            {{ intervalLabel(item.start_at, item.end_at, timezone()) }}
+          } @else if (item.due_at) {
+            {{ timestampLabel(item.due_at, timezone()) }}
+          } @else {
+            No deadline
+          }
+        </dd>
+      </div>
+      <div>
+        <dt>Confirmed progress</dt>
+        <dd>{{ item.percent_complete }}%</dd>
+      </div>
+      <div>
+        <dt>Estimated effort</dt>
+        <dd>
+          {{
+            item.estimated_effort_minutes === null
+              ? 'Unspecified'
+              : duration(item.estimated_effort_minutes)
+          }}
+        </dd>
+      </div>
+      <div>
+        <dt>Remaining effort</dt>
+        <dd>
+          {{
+            item.remaining_effort_minutes === null
+              ? 'Unspecified'
+              : duration(item.remaining_effort_minutes)
+          }}
+        </dd>
+      </div>
+      <div>
+        <dt>Importance</dt>
+        <dd class="importance">{{ item.importance.toLowerCase() }}</dd>
+      </div>
+      <div>
+        <dt>Status</dt>
+        <dd>{{ statusLabel[item.status] }}</dd>
+      </div>
+    </dl>
+
+    @if (assessment(); as current) {
+      @if (
+        current.status === item.status &&
+        current.percent_complete === item.percent_complete &&
+        current.due_at === item.due_at &&
+        current.start_at === item.start_at &&
+        current.end_at === item.end_at
+      ) {
+        <section class="assessment" aria-label="Scan assessment">
+          <app-icon name="activity" />
+          <div>
+            <h3>Scan assessment</h3>
+            <p>{{ current.explanation }}</p>
+          </div>
+        </section>
+      }
+    }
+
+    @if (error()) {
+      <p class="feedback error" id="detail-error" tabindex="-1" role="alert">{{ error() }}</p>
+    }
+    @if (feedback()) {
+      <p class="feedback success" id="detail-feedback" tabindex="-1" role="status">
+        {{ feedback() }}
+      </p>
+    }
+    @if (saving()) {
+      <p class="muted" role="status">Saving change…</p>
+    }
+
+    @if (isActive(item)) {
+      <section class="actions" aria-labelledby="actions-title">
+        <h3 id="actions-title">Update commitment</h3>
+        <fieldset [disabled]="saving() || loading() || !!loadError()">
+          <div class="buttons">
+            <button class="button primary" type="button" (click)="disposition('complete')">
+              <app-icon name="check" /> Mark complete
+            </button>
+            @if (item.commitment_type === 'FLEXIBLE') {
+              <button
+                class="button"
+                id="open-deadline"
+                type="button"
+                [attr.aria-expanded]="editor() === 'deadline'"
+                (click)="showEditor('deadline')"
+              >
+                {{ item.due_at ? 'Revise deadline' : 'Set deadline' }}
+              </button>
+            }
+          </div>
+
+          <form class="progress-form" (submit)="updateProgress($event)">
+            <label for="progress-choice">Report progress</label>
+            <div class="form-row">
+              <select
+                #progressChoice
+                id="progress-choice"
+                (change)="progress.set(+progressChoice.value)"
+              >
+                @if (isCustomProgress(item.percent_complete)) {
+                  <option
+                    [value]="item.percent_complete"
+                    [selected]="progress() === item.percent_complete"
+                  >
+                    Current progress ({{ item.percent_complete }}%)
+                  </option>
+                }
+                @for (option of progressOptions; track option.value) {
+                  <option [value]="option.value" [selected]="progress() === option.value">
+                    {{ option.label }} ({{ option.value }}%)
+                  </option>
+                }
+              </select>
+              <button
+                class="button"
+                type="submit"
+                [disabled]="progress() === item.percent_complete"
+              >
+                Save progress
+              </button>
+            </div>
+          </form>
+
+          @if (editor() === 'deadline') {
+            <form class="editor" (submit)="reviseDeadline($event)">
+              <label for="deadline-input"
+                >New deadline <span class="muted">({{ timezone() }})</span></label
+              >
+              <input
+                id="deadline-input"
+                type="datetime-local"
+                #deadlineInput
+                [value]="deadline()"
+                (input)="deadline.set(deadlineInput.value)"
+                required
+              />
+              <div class="buttons">
+                <button class="button primary" type="submit">Save deadline</button>
+                <button class="button" type="button" (click)="dismissEditor()">
+                  Discard change
+                </button>
+              </div>
+            </form>
+          }
+
+          <div class="buttons disposition">
+            <button
+              class="button text"
+              id="open-cancel"
+              type="button"
+              [attr.aria-expanded]="editor() === 'cancel'"
+              (click)="showEditor('cancel')"
+            >
+              Cancel commitment
+            </button>
+            <button
+              class="button text"
+              id="open-obe"
+              type="button"
+              [attr.aria-expanded]="editor() === 'obe'"
+              (click)="showEditor('obe')"
+            >
+              Mark OBE
+            </button>
+          </div>
+          @if (editor() === 'cancel' || editor() === 'obe') {
+            <div class="editor" role="group" aria-labelledby="confirmation-title">
+              <h3 id="confirmation-title">
+                {{ editor() === 'cancel' ? 'Cancel this commitment?' : 'Mark Overcome by Events?' }}
+              </h3>
+              <p class="muted">
+                @if (editor() === 'obe') {
+                  Use OBE when circumstances have changed and the commitment is no longer relevant.
+                  It stays in history without recording successful completion.
+                } @else {
+                  Cancellation removes this commitment from active work and keeps its history.
+                }
+              </p>
+              <div class="buttons">
+                <button class="button" id="keep-commitment" type="button" (click)="dismissEditor()">
+                  Keep commitment
+                </button>
+                <button
+                  class="button danger"
+                  type="button"
+                  (click)="disposition(editor() === 'obe' ? 'obe' : 'cancel')"
+                >
+                  {{ editor() === 'obe' ? 'Confirm OBE' : 'Confirm cancellation' }}
+                </button>
+              </div>
+            </div>
+          }
+        </fieldset>
+      </section>
+    }
+
+    @if (item.capture_id !== null) {
+      <details #sourceDetails (toggle)="loadSource(sourceDetails.open)">
+        <summary><app-icon name="file" /> Original source</summary>
+        @if (loadingSource()) {
+          <p class="muted" role="status">Loading original source…</p>
+        }
+        @if (sourceError()) {
+          <p class="feedback error" role="alert">{{ sourceError() }}</p>
+          <button class="button text" type="button" (click)="loadSource(true)">
+            Retry original source
+          </button>
+        }
+        @if (source(); as original) {
+          <p class="muted source-type">{{ sourceLabel[original.source_type] }}</p>
+          <p class="source-text">{{ original.source_text }}</p>
+        }
+      </details>
+    }
+  </div>
+}

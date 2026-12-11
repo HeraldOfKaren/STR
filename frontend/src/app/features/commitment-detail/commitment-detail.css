@@ -1,0 +1,128 @@
+:host {
+  display: block;
+  padding: 20px 24px 28px;
+  overflow-wrap: anywhere;
+}
+.detail {
+  display: grid;
+  gap: 16px;
+}
+.type {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 650;
+}
+.description {
+  white-space: pre-wrap;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+  padding: 13px 0;
+  border-block: 1px solid var(--border);
+}
+.facts dt {
+  color: var(--secondary);
+  font-size: 13px;
+}
+.facts dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+.importance {
+  text-transform: capitalize;
+}
+.assessment {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  background: var(--background);
+  border-radius: 8px;
+}
+.assessment app-icon {
+  margin-top: 2px;
+  color: var(--action);
+}
+.assessment p {
+  color: var(--secondary);
+  font-size: 13px;
+  margin-top: 3px;
+}
+fieldset {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 10px 0 0;
+  display: grid;
+  gap: 13px;
+}
+.buttons,
+.form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.progress-form,
+.editor {
+  display: grid;
+  gap: 7px;
+}
+label {
+  font-size: 14px;
+  font-weight: 650;
+}
+select,
+input {
+  max-width: 100%;
+  min-height: 38px;
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  padding: 5px 8px;
+  background: var(--surface);
+}
+.editor {
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+}
+.editor .buttons {
+  margin-top: 3px;
+}
+.disposition {
+  border-top: 1px solid var(--border);
+  padding-top: 7px;
+}
+details {
+  border-block: 1px solid var(--border);
+  padding-block: 9px;
+}
+summary {
+  color: var(--action);
+  font-weight: 650;
+  min-height: 27px;
+}
+summary app-icon {
+  margin-inline: 3px;
+}
+.source-type {
+  font-size: 13px;
+  margin-top: 9px;
+}
+.source-text {
+  white-space: pre-wrap;
+  margin-top: 4px;
+}
+@media (max-width: 550px) {
+  :host {
+    padding-inline: 16px;
+  }
+}

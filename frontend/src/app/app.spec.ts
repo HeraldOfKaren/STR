@@ -19,20 +19,50 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should render the system verification title at the root route', async () => {
+  it('should retain system verification on the diagnostics route', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-    await TestBed.inject(Router).navigateByUrl('/');
+    await TestBed.inject(Router).navigateByUrl('/diagnostics');
     fixture.detectChanges();
 
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/health').flush({ status: 'healthy' });
     http.expectOne('/api/counter').flush({ value: 0 });
-    http.expectOne('/api/version').flush({ version: 'local' });
+    http.expectOne('/api/preferences').flush({ display_name: 'Maverick' });
+    const version = http.match('/api/version');
+    expect(version).toHaveLength(2);
+    version.forEach((request) => request.flush({ version: 'abcdef123456789' }));
     http.verify();
 
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('h1')?.textContent).toContain('STR — Deployment Verified');
+    expect(compiled.querySelector('footer')?.textContent).toContain('abcdef1');
+  });
+
+  it('opens the Scan at the root and requests a new assessment after returning', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/');
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/preferences').flush({ display_name: 'Maverick' });
+    http.expectOne('/api/version').flush({ version: 'local' });
+    http.expectOne('/api/scan').flush(null, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('[aria-current=page]')?.textContent).toContain('My Scan');
+    expect(compiled.querySelector('h1')?.textContent).toBe('My Scan');
+
+    await router.navigateByUrl('/diagnostics');
+    fixture.detectChanges();
+    http.expectOne('/api/health').flush({ status: 'healthy' });
+    http.expectOne('/api/counter').flush({ value: 0 });
+    http.expectOne('/api/version').flush({ version: 'local' });
+    await router.navigateByUrl('/');
+    fixture.detectChanges();
+    http.expectOne('/api/scan').flush(null, { status: 503, statusText: 'Unavailable' });
+    http.verify();
   });
 });

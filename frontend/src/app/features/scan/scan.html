@@ -1,0 +1,449 @@
+<header class="scan-header">
+  <div>
+    @if (scan(); as current) {
+      <p class="local-date">
+        <app-icon name="calendar" />
+        <time [attr.datetime]="current.horizon_start">{{
+          dateLabel(current.horizon_start, true)
+        }}</time>
+      </p>
+    }
+    <h1 #pageHeading tabindex="-1">{{ greeting() }}</h1>
+    @if (view(); as overview) {
+      <p class="scan-summary">{{ workloadSummary(overview) }}</p>
+    }
+  </div>
+  <button
+    class="button refresh"
+    type="button"
+    (click)="refresh()"
+    [attr.aria-disabled]="loading() || null"
+  >
+    <app-icon name="refresh" /> {{ loading() && scan() ? 'Refreshing…' : 'Refresh Scan' }}
+  </button>
+</header>
+<div class="visually-hidden" role="status">
+  @if (loading()) {
+    {{ scan() ? 'Refreshing the Scan.' : 'Loading the Scan.' }}
+  }
+</div>
+@if (scanError()) {
+  <div class="feedback error scan-feedback" role="alert">
+    {{ scanError() }}
+    @if (scan()) {
+      Showing the last available assessment.
+    }
+    <button class="button text" type="button" (click)="refresh()">Try again</button>
+  </div>
+}
+@if (actionError()) {
+  <p class="feedback error scan-feedback" role="alert">{{ actionError() }}</p>
+}
+@if (actionMessage()) {
+  <p class="feedback success scan-feedback" role="status">{{ actionMessage() }}</p>
+}
+@if (loading() && !scan()) {
+  <p class="quiet">Loading your commitments and capacity…</p>
+}
+
+@if (scan(); as current) {
+  @if (view(); as overview) {
+    @if (overview.conflicts.length) {
+      <section class="callout conflict" aria-labelledby="conflict-title">
+        <span class="section-icon critical"><app-icon name="warning" /></span>
+        <div>
+          <h2 id="conflict-title">
+            {{ overview.conflicts.length === 1 ? 'Workload conflict' : 'Workload conflicts' }}
+          </h2>
+          <p>
+            @if (overview.conflicts.length === 1) {
+              <strong>{{ overview.conflicts[0].title }}.</strong>
+            }
+            Estimated shortfall of
+            <strong>{{ duration(current.totals.estimated_shortfall_minutes) }}</strong> across
+            {{ overview.conflicts.length }}
+            {{ overview.conflicts.length === 1 ? 'commitment' : 'commitments' }}.
+          </p>
+        </div>
+        <button class="button" type="button" (click)="openGroup('workload', $event)">
+          Review workload <app-icon name="arrow" />
+        </button>
+      </section>
+    }
+    @if (overview.attention.length) {
+      <section class="scan-section" aria-labelledby="attention-title">
+        <h2 class="section-heading" id="attention-title" tabindex="-1">
+          <app-icon name="alert" class="attention" /> Needs attention
+        </h2>
+        <ul class="rows emphasis">
+          @for (
+            item of overview.attention.slice(0, expanded().has('attention') ? undefined : limit);
+            track item.commitment_id
+          ) {
+            <li class="row">
+              <div class="row-main">
+                <p class="label" [class.critical]="item.classification === 'OVERDUE'">
+                  <app-icon [name]="item.classification === 'OVERDUE' ? 'warning' : 'clock'" />
+                  {{
+                    item.classification === 'OVERDUE' ? 'High-importance overdue' : 'Action today'
+                  }}
+                </p>
+                <h3>{{ item.title }}</h3>
+                <div class="metadata">
+                  @if (item.due_at) {
+                    <span>Due {{ timestampLabel(item.due_at, zone()) }}</span>
+                  }
+                  @if (item.remaining_effort_minutes !== null) {
+                    <span>{{ duration(item.remaining_effort_minutes) }} remaining</span>
+                  }
+                </div>
+                <p class="explanation">{{ item.explanation }}</p>
+              </div>
+              <button
+                class="button"
+                type="button"
+                [attr.aria-label]="'Review ' + item.title"
+                (click)="openCommitment(item.commitment_id, $event)"
+              >
+                Review <app-icon name="arrow" />
+              </button>
+            </li>
+          }
+        </ul>
+        @if (overview.attention.length > limit) {
+          <button
+            class="button text disclosure"
+            type="button"
+            [attr.aria-expanded]="expanded().has('attention')"
+            (click)="toggle('attention')"
+          >
+            {{
+              expanded().has('attention')
+                ? 'Show fewer'
+                : 'Show ' + (overview.attention.length - limit) + ' more needing attention'
+            }}
+          </button>
+        }
+      </section>
+    }
+    @if (overview.today.length || overview.flexibleToday.length) {
+      <section class="scan-section" aria-labelledby="today-title">
+        <h2 class="section-heading" id="today-title"><app-icon name="calendar" /> Today</h2>
+        <ul class="rows">
+          @for (item of overview.today; track item.commitment_id) {
+            <li class="row">
+              <div class="row-main">
+                <p class="metadata">
+                  <span>{{ item.ongoing ? 'Fixed · Underway' : 'Fixed appointment' }}</span>
+                  @if (item.start_at && item.end_at) {
+                    <span>{{ intervalLabel(item.start_at, item.end_at, zone(), false) }}</span>
+                  }
+                </p>
+                <h3>
+                  <button
+                    class="title-button"
+                    type="button"
+                    (click)="openCommitment(item.commitment_id, $event)"
+                  >
+                    {{ item.title }}
+                  </button>
+                </h3>
+              </div>
+              <button
+                class="button"
+                type="button"
+                [attr.aria-label]="'Mark complete: ' + item.title"
+                [disabled]="completing() !== null"
+                (click)="complete(item, $event)"
+              >
+                <app-icon name="check" />
+                {{ completing() === item.commitment_id ? 'Completing…' : 'Mark complete' }}
+              </button>
+            </li>
+          }
+          @if (overview.flexibleToday.length) {
+            <li class="row today-reference">
+              <div class="row-main">
+                <h3>
+                  {{ overview.flexibleToday.length }} flexible
+                  {{ overview.flexibleToday.length === 1 ? 'commitment' : 'commitments' }} to work
+                  on today
+                </h3>
+                <p class="metadata">Work at a time that fits your day.</p>
+              </div>
+              <a href="#attention-title">See Needs attention</a>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+    @if (overview.horizon.length || overview.outsideCount) {
+      <section class="scan-section" aria-labelledby="horizon-title">
+        <h2 class="section-heading" id="horizon-title"><app-icon name="clock" /> On the horizon</h2>
+        @if (overview.horizon.length) {
+          <ul class="rows">
+            @for (
+              item of overview.horizon.slice(0, expanded().has('horizon') ? undefined : limit);
+              track item.commitment_id
+            ) {
+              <li class="row">
+                <div class="row-main">
+                  <h3>{{ item.title }}</h3>
+                  <div class="metadata">
+                    @if (item.attention_date) {
+                      <span class="begin">Begin {{ dateLabel(item.attention_date) }}</span>
+                    }
+                    @if (item.due_at) {
+                      <span>Due {{ timestampLabel(item.due_at, zone()) }}</span>
+                    }
+                    @if (item.start_at && item.end_at) {
+                      <span>Fixed · {{ intervalLabel(item.start_at, item.end_at, zone()) }}</span>
+                    }
+                    @if (item.remaining_effort_minutes !== null) {
+                      <span>{{ duration(item.remaining_effort_minutes) }} remaining</span>
+                    }
+                  </div>
+                </div>
+                <button
+                  class="button text"
+                  type="button"
+                  [attr.aria-label]="'Review ' + item.title"
+                  (click)="openCommitment(item.commitment_id, $event)"
+                >
+                  Review <app-icon name="chevron" />
+                </button>
+              </li>
+            }
+          </ul>
+        }
+        @if (overview.horizon.length > limit) {
+          <button
+            class="button text disclosure"
+            type="button"
+            [attr.aria-expanded]="expanded().has('horizon')"
+            (click)="toggle('horizon')"
+          >
+            {{
+              expanded().has('horizon')
+                ? 'Show fewer'
+                : 'Show ' + (overview.horizon.length - limit) + ' more upcoming'
+            }}
+          </button>
+        }
+        @if (overview.outsideCount) {
+          <p class="section-note">
+            {{ overview.outsideCount }} outside the 30-day assessment window.
+          </p>
+        }
+      </section>
+    }
+    @if (overview.reconciliation.length) {
+      <section class="callout reconciliation" aria-labelledby="reconciliation-title">
+        <span class="section-icon"><app-icon name="list" /></span>
+        <div>
+          <h2 id="reconciliation-title">Reconcile outstanding work</h2>
+          <p>
+            {{ overview.reconciliation.length }}
+            {{
+              overview.reconciliation.length === 1 ? 'commitment has' : 'commitments have'
+            }}
+            passed a deadline or scheduled end. Check what still needs to be done.
+          </p>
+        </div>
+        <button class="button" type="button" (click)="openGroup('reconciliation', $event)">
+          Review commitments <app-icon name="arrow" />
+        </button>
+      </section>
+    }
+    @if (overview.worthChecking.length) {
+      <section class="scan-section" aria-labelledby="review-heading">
+        <h2 class="section-heading" id="review-heading">
+          <app-icon name="review" /> Worth checking
+        </h2>
+        <ul class="rows">
+          @for (
+            item of overview.worthChecking.slice(0, expanded().has('review') ? undefined : limit);
+            track item.commitment_id
+          ) {
+            <li class="row">
+              <div class="row-main">
+                <h3>{{ item.title }}</h3>
+                <p class="metadata">{{ item.explanation }}</p>
+              </div>
+              <button
+                class="button text"
+                type="button"
+                [attr.aria-label]="'Review ' + item.title"
+                (click)="openCommitment(item.commitment_id, $event)"
+              >
+                Review <app-icon name="chevron" />
+              </button>
+            </li>
+          }
+        </ul>
+        @if (overview.worthChecking.length > limit) {
+          <button
+            class="button text disclosure"
+            type="button"
+            [attr.aria-expanded]="expanded().has('review')"
+            (click)="toggle('review')"
+          >
+            {{
+              expanded().has('review')
+                ? 'Show fewer'
+                : 'Show ' + (overview.worthChecking.length - limit) + ' more to check'
+            }}
+          </button>
+        }
+      </section>
+    }
+    @if (!overview.conflicts.length) {
+      <p class="quiet">
+        <app-icon name="check" />
+        {{
+          overview.activeCount
+            ? 'No estimated capacity conflicts in the current Scan.'
+            : 'Confirmed commitments will appear here when they need your attention.'
+        }}
+      </p>
+    }
+  }
+}
+
+<dialog
+  #reviewPanel
+  class="review-panel"
+  aria-labelledby="review-title"
+  (cancel)="requestClose($event)"
+  (close)="closed()"
+>
+  @if (panel(); as selected) {
+    <header class="panel-header">
+      <div>
+        @if (selected.kind === 'commitment' && selected.origin) {
+          <button
+            class="button text back"
+            type="button"
+            [disabled]="detailSaving()"
+            (click)="backToGroup(selected.origin)"
+          >
+            <app-icon name="back" /> Back to
+            {{ selected.origin === 'workload' ? 'workload' : 'reconciliation' }}
+          </button>
+        }
+        <h2 id="review-title" tabindex="-1">{{ panelTitle() }}</h2>
+      </div>
+      <button
+        class="button icon-button"
+        type="button"
+        aria-label="Close review panel"
+        [attr.aria-disabled]="detailSaving() || null"
+        (click)="requestClose()"
+      >
+        <app-icon name="close" />
+      </button>
+    </header>
+    @if (scanError()) {
+      <div class="feedback error panel-feedback" role="alert">
+        {{ scanError() }} Showing the last available assessment.
+        <button class="button text" type="button" (click)="refresh()">Try again</button>
+      </div>
+    }
+    @if (selected.kind === 'commitment') {
+      <app-commitment-detail
+        [id]="selected.id"
+        [timezone]="zone()"
+        [assessment]="assessment(selected.id)"
+        (reassess)="refresh(true)"
+      />
+    } @else if (view(); as overview) {
+      <div class="panel-content">
+        @if (selected.kind === 'workload') {
+          <p>Review the commitments with an estimated shortfall to see what could change.</p>
+          @if (scan(); as current) {
+            <dl class="capacity">
+              <div>
+                <dt>Available capacity in the Scan horizon</dt>
+                <dd>{{ duration(current.totals.available_capacity_minutes) }}</dd>
+              </div>
+              <div>
+                <dt>Estimated total shortfall</dt>
+                <dd>{{ duration(current.totals.estimated_shortfall_minutes) }}</dd>
+              </div>
+            </dl>
+          }
+          @for (item of overview.conflicts; track item.commitment_id) {
+            <article class="panel-item">
+              <h3>{{ item.title }}</h3>
+              @if (item.due_at) {
+                <p class="metadata">Due {{ timestampLabel(item.due_at, zone()) }}</p>
+              }
+              <div class="metadata">
+                @if (item.remaining_effort_minutes !== null) {
+                  <span>{{ duration(item.remaining_effort_minutes) }} remaining</span>
+                }
+                @if (item.allocated_minutes !== null) {
+                  <span
+                    >{{ duration(item.allocated_minutes) }}
+                    {{
+                      item.classification === 'OVERDUE'
+                        ? 'fits in recovery'
+                        : 'fits before deadline'
+                    }}</span
+                  >
+                }
+                @if (item.unallocated_minutes !== null) {
+                  <span>{{ duration(item.unallocated_minutes) }} estimated shortfall</span>
+                }
+              </div>
+              <p class="explanation">{{ item.explanation }}</p>
+              <button
+                class="button text"
+                type="button"
+                [attr.aria-label]="'Review ' + item.title"
+                (click)="openCommitment(item.commitment_id, $event)"
+              >
+                Review commitment <app-icon name="arrow" />
+              </button>
+            </article>
+          } @empty {
+            <p class="feedback">The current Scan has no estimated workload conflicts.</p>
+          }
+        } @else {
+          <p>Review outstanding items individually and confirm what happened.</p>
+          @for (item of overview.reconciliation; track item.commitment_id) {
+            <article class="panel-item">
+              <p class="label">
+                <app-icon [name]="item.classification === 'MISSED' ? 'calendar' : 'clock'" />
+                {{ item.classification === 'MISSED' ? 'Missed appointment' : 'Past deadline' }}
+              </p>
+              <h3>{{ item.title }}</h3>
+              <div class="metadata">
+                @if (item.due_at) {
+                  <span>Due {{ timestampLabel(item.due_at, zone()) }}</span>
+                }
+                @if (item.start_at && item.end_at) {
+                  <span>{{ intervalLabel(item.start_at, item.end_at, zone()) }}</span>
+                }
+                @if (item.remaining_effort_minutes !== null) {
+                  <span>{{ duration(item.remaining_effort_minutes) }} remaining</span>
+                }
+              </div>
+              <p class="explanation">{{ item.explanation }}</p>
+              <button
+                class="button text"
+                type="button"
+                [attr.aria-label]="'Review ' + item.title"
+                (click)="openCommitment(item.commitment_id, $event)"
+              >
+                Review commitment <app-icon name="arrow" />
+              </button>
+            </article>
+          } @empty {
+            <p class="feedback">All items in this group have been reconciled.</p>
+          }
+        }
+      </div>
+    }
+  }
+</dialog>
