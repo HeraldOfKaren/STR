@@ -64,6 +64,16 @@ Ready Room opens to **My Scan**, with priorities, appointments, workload review,
 
 Use **All Commitments** to search by title or description, filter active work and history, and edit individual commitments. **Rhythms** manages recurring definitions and shows the next generated occurrence when available. **Preferences** sets the user's timezone, workweek, and capacity reserve. **Print daily brief** previews the current Scan and uses the browser's print dialog to print or save as PDF. The infrastructure counter is still available at `/diagnostics`.
 
+### Reset the fictional workload
+
+Set the server-side `DEMO_RESET_ENABLED=true` at startup to show **Reset demonstration data** under **Preferences → Demonstration**. The default is `false`, independent of AI capture. For a hosted demo, enable access control so only signed-in users can reset the workload. Every signed-in user shares the same workload and reset capability.
+
+Confirming the reset permanently replaces all commitments, including progress and history, recurring definitions and occurrences, and captured sources. It restores the original fictional workload in one transaction. Preferences, the diagnostic counter, signed-in sessions, and AI request limits are preserved.
+
+The anchor is the first Friday strictly after today's calendar date in the saved timezone. Resetting on Friday uses the following Friday. The app continues to evaluate the workload against the real current time. After reset, My Scan opens with the restored workload and confirms the returned anchor date.
+
+`GET /api/demo/capabilities` reports `reset_enabled`. `POST /api/demo/reset` requires `{"confirmation":"reset-demo-data"}` and returns `anchor_date` plus the restored commitment, recurrence, and capture counts. The usual API authentication applies when enabled.
+
 ## AI-assisted capture API
 
 Manual commitments and source captures use the local Ready Room database and are available with or without OpenAI configuration. AI-assisted Capture sends the source for extraction and saves only the proposals Maverick explicitly confirms.

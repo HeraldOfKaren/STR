@@ -80,7 +80,10 @@ class LoginLimiter:
 class AccessControl:
     def __init__(self) -> None:
         self.enabled = flag("ACCESS_CONTROL_ENABLED", False)
+        origin = getenv("DEMO_APP_ORIGIN", "")
+        self.origin = origin_parts(origin)
         if not self.enabled:
+            self.secure = False
             return
 
         code = getenv("DEMO_ACCESS_CODE", "")
@@ -101,13 +104,11 @@ class AccessControl:
         if not 1 <= self.ttl <= 31_536_000:
             raise RuntimeError("SESSION_TTL_SECONDS must be between 1 second and 1 year.")
         self.secure = flag("SESSION_COOKIE_SECURE", True)
-        origin = getenv("DEMO_APP_ORIGIN", "")
         if getenv("RENDER") == "true":
             if not self.secure:
                 raise RuntimeError("SESSION_COOKIE_SECURE must be true on Render.")
             if not origin:
                 raise RuntimeError("DEMO_APP_ORIGIN is required on Render.")
-        self.origin = origin_parts(origin)
         if origin and (
             not self.origin
             or (self.origin[0] != "https" and (self.secure or self.origin[1] not in LOOPBACK_HOSTS))

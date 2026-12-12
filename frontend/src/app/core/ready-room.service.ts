@@ -20,6 +20,7 @@ export class ReadyRoomApi {
 
   private readonly savedPreferences = new BehaviorSubject<Preferences | null>(null);
   private readonly changes = new Subject<void>();
+  private demoResetAnchor: string | null = null;
   readonly changed = this.changes.asObservable();
   readonly preferences = this.savedPreferences.pipe(
     switchMap((saved) => (saved ? of(saved) : this.http.get<Preferences>('/api/preferences'))),
@@ -61,6 +62,37 @@ export class ReadyRoomApi {
 
   captureCapabilities(): Observable<{ available: boolean }> {
     return this.http.get<{ available: boolean }>('/api/capture/capabilities');
+  }
+
+  demoCapabilities(): Observable<{ reset_enabled: boolean }> {
+    return this.http.get<{ reset_enabled: boolean }>('/api/demo/capabilities');
+  }
+
+  resetDemo(): Observable<{
+    anchor_date: string;
+    commitments: number;
+    recurrences: number;
+    captures: number;
+  }> {
+    return this.http
+      .post<{
+        anchor_date: string;
+        commitments: number;
+        recurrences: number;
+        captures: number;
+      }>('/api/demo/reset', { confirmation: 'reset-demo-data' })
+      .pipe(
+        tap(({ anchor_date }) => {
+          this.demoResetAnchor = anchor_date;
+          this.refreshWorkspace();
+        }),
+      );
+  }
+
+  consumeDemoResetAnchor(): string | null {
+    const anchor = this.demoResetAnchor;
+    this.demoResetAnchor = null;
+    return anchor;
   }
 
   extract(source: CaptureSource): Observable<Extraction> {

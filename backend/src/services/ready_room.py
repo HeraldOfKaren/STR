@@ -14,6 +14,7 @@ from ..contracts import (
     CommitmentFilters,
     CommitmentPatch,
     CommitmentRead,
+    DemoResetRead,
     PreferencesPatch,
     PreferencesRead,
     RecurrenceCreate,
@@ -24,7 +25,7 @@ from ..domain import CommitmentStatus, InvalidChange, InvalidInput, NotFound, ut
 from ..models import Capture, Commitment, Preferences, Recurrence
 from ..repositories.ready_room import ReadyRoomRepository
 from .recurrence import generate_occurrences
-from .seed import seed_workload
+from .seed import first_friday_after, seed_workload
 
 
 def merged_values(schema: type[BaseModel], record: object, patch: BaseModel) -> dict:
@@ -68,6 +69,19 @@ class ReadyRoomService:
                     seed_workload(self.repository, now, ZoneInfo(preferences.timezone))
                 preferences.demo_initialized = True
             self._generate(preferences, now)
+
+    def reset_demo_workload(self) -> DemoResetRead:
+        with self._write() as preferences:
+            now = self.clock()
+            zone = ZoneInfo(preferences.timezone)
+            anchor = first_friday_after(now.astimezone(zone).date())
+            cutoffs = self.repository.workload_cutoffs()
+            # Insert the new seed before dropping old rows so SQLite assigns fresh IDs.
+            seed_workload(self.repository, now, zone, friday=anchor)
+            self.repository.remove_workload_through(cutoffs)
+            preferences.demo_initialized = True
+            self._generate(preferences, now)
+            return DemoResetRead(anchor_date=anchor, **self.repository.workload_counts())
 
     def _validate_capture(self, capture_id: int | None) -> None:
         if capture_id is not None and self.repository.get(Capture, capture_id) is None:

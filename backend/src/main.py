@@ -10,6 +10,7 @@ from .api.access_middleware import AccessMiddleware
 from .api.auth import router as auth_router
 from .api.capture import router as capture_router
 from .api.counter import router as counter_router
+from .api.demo import router as demo_router
 from .api.dependencies import database_lifespan
 from .api.ready_room import register_ready_room
 from .api.scan import router as scan_router
@@ -39,6 +40,7 @@ app = FastAPI(lifespan=lifespan)
 app.add_middleware(AccessMiddleware)
 app.include_router(auth_router)
 app.include_router(counter_router)
+app.include_router(demo_router)
 register_ready_room(app)
 app.include_router(scan_router)
 app.include_router(capture_router)

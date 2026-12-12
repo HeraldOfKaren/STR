@@ -109,6 +109,13 @@ export class ScanComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    const anchor = this.api.consumeDemoResetAnchor();
+    if (anchor) {
+      this.actionMessage.set(
+        `Demonstration data restored. Your workload is ready for the week ending ${dateLabel(anchor, true)}.`,
+      );
+      afterNextRender(() => this.pageHeading().nativeElement.focus(), { injector: this.injector });
+    }
     this.refresh();
     this.api.changed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refresh(true));
   }

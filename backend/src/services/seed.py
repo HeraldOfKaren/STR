@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from ..domain import CommitmentStatus, CommitmentType, Frequency, Importance, SourceType
@@ -6,10 +6,21 @@ from ..models import Capture, Commitment, Recurrence
 from ..repositories.ready_room import ReadyRoomRepository
 
 
-def seed_workload(repository: ReadyRoomRepository, now: datetime, zone: ZoneInfo) -> None:
+def first_friday_after(today: date) -> date:
+    return today + timedelta(days=(4 - today.weekday()) % 7 or 7)
+
+
+def seed_workload(
+    repository: ReadyRoomRepository, now: datetime, zone: ZoneInfo, *, friday: date | None = None
+) -> None:
     today = now.astimezone(zone).date()
-    monday = today + timedelta(days=(0 - today.weekday()) % 7)
-    friday = today + timedelta(days=(4 - today.weekday()) % 7 or 7)
+    if friday is None:
+        # Startup keeps the existing dates relative to the day the database was initialized.
+        reference = today
+        monday = today + timedelta(days=(0 - today.weekday()) % 7)
+        friday = first_friday_after(today)
+    else:
+        reference = monday = friday - timedelta(days=4)
 
     for recurrence in (
         Recurrence(
@@ -35,7 +46,7 @@ def seed_workload(repository: ReadyRoomRepository, now: datetime, zone: ZoneInfo
             commitment_type=CommitmentType.FLEXIBLE,
             importance=Importance.NORMAL,
             frequency=Frequency.QUARTERLY,
-            anchor_date=today + timedelta(days=12),
+            anchor_date=reference + timedelta(days=12),
             local_time=time(16),
             estimated_effort_minutes=90,
         ),
@@ -59,9 +70,9 @@ def seed_workload(repository: ReadyRoomRepository, now: datetime, zone: ZoneInfo
     )
 
     def at(day_offset: int, hour: int) -> datetime:
-        return datetime.combine(today + timedelta(days=day_offset), time(hour), zone).astimezone(
-            UTC
-        )
+        return datetime.combine(
+            reference + timedelta(days=day_offset), time(hour), zone
+        ).astimezone(UTC)
 
     for commitment in (
         Commitment(

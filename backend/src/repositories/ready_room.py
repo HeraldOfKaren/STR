@@ -1,11 +1,13 @@
 from datetime import date
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from ..contracts import CommitmentFilters
 from ..models import Capture, Commitment, Preferences, Recurrence
+
+WORKLOAD_MODELS = (Commitment, Recurrence, Capture)
 
 
 class ReadyRoomRepository:
@@ -23,13 +25,23 @@ class ReadyRoomRepository:
 
     def has_workload(self) -> bool:
         return any(
-            self.session.scalar(select(model.id).limit(1)) is not None
-            for model in (
-                Capture,
-                Recurrence,
-                Commitment,
-            )
+            self.session.scalar(select(model.id).limit(1)) is not None for model in WORKLOAD_MODELS
         )
+
+    def workload_cutoffs(self) -> tuple[int, ...]:
+        return tuple(
+            self.session.scalar(select(func.max(model.id))) or 0 for model in WORKLOAD_MODELS
+        )
+
+    def remove_workload_through(self, cutoffs: tuple[int, ...]) -> None:
+        for model, cutoff in zip(WORKLOAD_MODELS, cutoffs, strict=True):
+            self.session.execute(delete(model).where(model.id <= cutoff))
+
+    def workload_counts(self) -> dict[str, int]:
+        return {
+            model.__tablename__: self.session.scalar(select(func.count()).select_from(model)) or 0
+            for model in WORKLOAD_MODELS
+        }
 
     def add[Record: (Capture, Commitment, Recurrence)](self, record: Record) -> Record:
         self.session.add(record)

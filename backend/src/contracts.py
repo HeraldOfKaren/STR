@@ -1,5 +1,5 @@
 from datetime import UTC, date, datetime, time
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
@@ -183,6 +183,17 @@ class RecurrenceRead(RecurrenceCreate):
 
 class GenerationRead(BaseModel):
     generated: int
+
+
+class DemoResetRequest(Input):
+    confirmation: Literal["reset-demo-data"]
+
+
+class DemoResetRead(BaseModel):
+    anchor_date: date
+    commitments: int
+    recurrences: int
+    captures: int
 
 
 class PreferencesPatch(Input):

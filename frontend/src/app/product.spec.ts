@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { NavigationEnd, provideRouter, Router } from '@angular/router';
+import { filter, firstValueFrom } from 'rxjs';
 import { App } from './app';
 import { routes } from './app.routes';
 import { Commitment, Preferences, Recurrence } from './core/ready-room.models';
@@ -124,8 +125,8 @@ describe('Ready Room product routes', () => {
     await render();
   }
 
-  async function click(label: string): Promise<void> {
-    const button = [...page.querySelectorAll('button')].find(
+  async function click(label: string, parent: ParentNode = page): Promise<void> {
+    const button = [...parent.querySelectorAll('button')].find(
       (el) => (el.getAttribute('aria-label') ?? el.textContent?.trim()) === label,
     );
     expect(button, label).toBeDefined();
@@ -218,6 +219,9 @@ describe('Ready Room product routes', () => {
 
   it('updates preferences and renders a new Scan with the saved display name', async () => {
     await go('/preferences');
+    http.expectOne('/api/demo/capabilities').flush({ reset_enabled: false });
+    await render();
+    expect(page.textContent).not.toContain('Reset demonstration data');
     await fill('[name=display_name]', 'Alex');
     await fill('[name=capacity_reserve_percent]', '35');
     await click('Save preferences');
@@ -233,6 +237,56 @@ describe('Ready Room product routes', () => {
     http.expectOne('/api/scan').flush(scan);
     await render();
     expect(page.querySelector('h1')?.textContent).toContain('Good morning, Alex.');
+  });
+
+  it('requires confirmation, preserves context on failure, and loads a fresh Scan after reset', async () => {
+    await go('/preferences');
+    http.expectOne('/api/demo/capabilities').flush({ reset_enabled: true });
+    await render();
+    const dialog = page.querySelector<HTMLDialogElement>(
+      'dialog[aria-labelledby=reset-demo-heading]',
+    )!;
+    const start = page.querySelector('section[aria-labelledby=demonstration-heading]')!;
+    await click('Reset demonstration data', start);
+    expect(dialog.open).toBe(true);
+    expect(document.activeElement?.id).toBe('reset-demo-heading');
+    http.expectNone('/api/demo/reset');
+    await click('Cancel', dialog);
+    expect(dialog.open).toBe(false);
+    expect(document.activeElement).toBe(start.querySelector('button'));
+    http.expectNone('/api/demo/reset');
+
+    await click('Reset demonstration data', start);
+    await click('Reset demonstration data', dialog);
+    const failed = http.expectOne({ method: 'POST', url: '/api/demo/reset' });
+    expect(failed.request.body).toEqual({ confirmation: 'reset-demo-data' });
+    expect(dialog.textContent).toContain('Restoring the fictional workload');
+    expect(
+      [...dialog.querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === 'Reset demonstration data',
+      )?.disabled,
+    ).toBe(true);
+    failed.flush({ detail: 'Reset failed' }, { status: 503, statusText: 'Unavailable' });
+    await render();
+    expect(dialog.querySelector('[role=alert]')?.textContent).toContain('Could not reset');
+    expect(dialog.open).toBe(true);
+    expect(router.url).toBe('/preferences');
+
+    await click('Reset demonstration data', dialog);
+    const navigation = firstValueFrom(
+      router.events.pipe(filter((event) => event instanceof NavigationEnd)),
+    );
+    http
+      .expectOne('/api/demo/reset')
+      .flush({ anchor_date: '2026-12-18', commitments: 20, recurrences: 3, captures: 2 });
+    await navigation;
+    await render();
+    http.expectOne({ method: 'GET', url: '/api/scan' }).flush(scan);
+    await render();
+    expect(router.url).toBe('/');
+    expect(page.querySelector('#reset-demo-heading')).toBeNull();
+    expect(page.textContent).toContain('Demonstration data restored');
+    expect(page.textContent).toContain('Friday, December 18');
   });
 
   it('prints the current daily brief with distinct attention dates and deadlines', async () => {

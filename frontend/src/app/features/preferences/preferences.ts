@@ -1,22 +1,28 @@
 import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { finalize, take } from 'rxjs';
 import { Preferences as PreferencesData } from '../../core/ready-room.models';
 import { apiErrorMessage, ReadyRoomApi } from '../../core/ready-room.service';
+import { SidePanel } from '../../shared/side-panel';
 
 @Component({
   selector: 'app-preferences',
-  imports: [FormsModule],
+  imports: [FormsModule, SidePanel],
   templateUrl: './preferences.html',
 })
 export class Preferences implements OnInit {
   private readonly api = inject(ReadyRoomApi);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly draft = signal<PreferencesData | null>(null);
   protected readonly saving = signal(false);
   protected readonly error = signal('');
   protected readonly feedback = signal('');
+  protected readonly resetEnabled = signal(false);
+  protected readonly resetting = signal(false);
+  protected readonly resetError = signal('');
   protected readonly days = [
     'Monday',
     'Tuesday',
@@ -30,6 +36,33 @@ export class Preferences implements OnInit {
 
   ngOnInit(): void {
     this.load();
+    this.api
+      .demoCapabilities()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ reset_enabled }) => this.resetEnabled.set(reset_enabled),
+        error: () => this.resetEnabled.set(false),
+      });
+  }
+
+  protected confirmReset(panel: SidePanel): void {
+    if (!this.resetEnabled() || !panel.visible() || this.resetting()) return;
+    this.resetError.set('');
+    this.resetting.set(true);
+    this.api
+      .resetDemo()
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.resetting.set(false)),
+      )
+      .subscribe({
+        next: () => {
+          panel.dismiss();
+          void this.router.navigate(['/']);
+        },
+        error: (error: unknown) =>
+          this.resetError.set(`Could not reset the demonstration data. ${apiErrorMessage(error)}`),
+      });
   }
 
   protected load(): void {

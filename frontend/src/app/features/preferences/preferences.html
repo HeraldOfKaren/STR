@@ -94,4 +94,63 @@
   } @else if (!error()) {
     <p class="muted" role="status">Loading preferences…</p>
   }
+  @if (resetEnabled()) {
+    <section class="feature-surface surface-stack" aria-labelledby="demonstration-heading">
+      <div>
+        <h2 id="demonstration-heading">Demonstration</h2>
+        <p class="muted">
+          Restore the original fictional workload using dates relative to the upcoming Friday.
+        </p>
+      </div>
+      <div>
+        <button
+          class="button danger"
+          type="button"
+          [disabled]="saving()"
+          (click)="resetError.set(''); resetPanel.open($event)"
+        >
+          Reset demonstration data
+        </button>
+      </div>
+    </section>
+    <app-side-panel
+      #resetPanel
+      title="Reset demonstration data?"
+      headingId="reset-demo-heading"
+      label="reset confirmation"
+      [busy]="resetting()"
+    >
+      <div class="panel-body surface-stack">
+        <p>
+          All current commitments, recurring responsibilities, and captured sources will be replaced
+          with the original fictional workload. Your preferences will be preserved.
+        </p>
+        <p><strong>This action cannot be undone.</strong></p>
+        @if (resetError()) {
+          <p class="feedback error" role="alert">{{ resetError() }}</p>
+        }
+        @if (resetting()) {
+          <p class="muted" role="status">Restoring the fictional workload…</p>
+        }
+        <div class="form-actions">
+          <button
+            class="button"
+            type="button"
+            [disabled]="resetting()"
+            (click)="resetPanel.close()"
+          >
+            Cancel
+          </button>
+          <button
+            class="button danger"
+            type="button"
+            [disabled]="resetting()"
+            (click)="confirmReset(resetPanel)"
+          >
+            Reset demonstration data
+          </button>
+        </div>
+      </div>
+    </app-side-panel>
+  }
 </div>
