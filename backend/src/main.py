@@ -1,8 +1,13 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from os import getenv
 
 from fastapi import FastAPI, Response
 from pydantic import BaseModel
 
+from .access_control import AccessControl
+from .api.access_middleware import AccessMiddleware
+from .api.auth import router as auth_router
 from .api.capture import router as capture_router
 from .api.counter import router as counter_router
 from .api.dependencies import database_lifespan
@@ -20,7 +25,19 @@ class VersionResponse(BaseModel):
     version: str
 
 
-app = FastAPI(lifespan=database_lifespan)
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    application.state.access_control = AccessControl()
+    try:
+        async with database_lifespan(application):
+            yield
+    finally:
+        del application.state.access_control
+
+
+app = FastAPI(lifespan=lifespan)
+app.add_middleware(AccessMiddleware)
+app.include_router(auth_router)
 app.include_router(counter_router)
 register_ready_room(app)
 app.include_router(scan_router)

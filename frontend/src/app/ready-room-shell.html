@@ -40,10 +40,23 @@
       ariaCurrentWhenActive="page"
       >Diagnostics</a
     >
+    @if (auth.status()?.enabled) {
+      <button
+        class="diagnostics sign-out"
+        type="button"
+        [disabled]="signingOut()"
+        (click)="signOut()"
+      >
+        {{ signingOut() ? 'Signing out…' : 'Sign out' }}
+      </button>
+    }
   </div>
 </aside>
 <div class="application">
   <main id="main-content" tabindex="-1">
+    @if (signOutError()) {
+      <p class="feedback error capture-feedback" role="alert">{{ signOutError() }}</p>
+    }
     @if (captureMessage()) {
       <div class="capture-feedback feedback success">
         <p role="status">{{ captureMessage() }}</p>

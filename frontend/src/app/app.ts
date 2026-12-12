@@ -1,54 +1,61 @@
-import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { ReadyRoomApi } from './core/ready-room.service';
-import { CounterService } from './features/counter/counter.service';
-import { CapturePanel } from './features/capture/capture';
-import { Icon } from './shared/icon';
-import { SidePanel } from './shared/side-panel';
+import { finalize } from 'rxjs';
+import { AuthSession } from './core/auth-session';
+import { apiErrorMessage } from './core/ready-room.service';
+import { LoginComponent } from './features/login/login';
+import { ReadyRoomShell } from './ready-room-shell';
 
 @Component({
-  imports: [
-    RouterLink,
-    RouterLinkActive,
-    RouterOutlet,
-    Icon,
-    NgTemplateOutlet,
-    SidePanel,
-    CapturePanel,
-  ],
   selector: 'app-root',
-  templateUrl: './app.html',
-  styleUrl: './app.css',
+  imports: [ReadyRoomShell, LoginComponent],
+  template: `
+    @if (canEnter()) {
+      <app-ready-room-shell />
+    } @else if (auth.status()?.enabled) {
+      <app-login />
+    } @else {
+      <main class="access-check">
+        <section class="access-panel" aria-labelledby="access-heading">
+          <h1 id="access-heading">Ready Room</h1>
+          @if (error()) {
+            <p class="feedback error" role="alert">{{ error() }}</p>
+            <button class="button primary" type="button" (click)="check()">Try again</button>
+          } @else {
+            <p class="muted" role="status">Checking access…</p>
+          }
+        </section>
+      </main>
+    }
+  `,
 })
 export class App implements OnInit {
-  private readonly api = inject(ReadyRoomApi);
-  private readonly infrastructure = inject(CounterService);
+  protected readonly auth = inject(AuthSession);
   private readonly destroyRef = inject(DestroyRef);
-  protected readonly displayName = signal<string | null>(null);
-  protected readonly version = signal<string | null>(null);
-  protected readonly captureMessage = signal('');
-  private readonly capture = viewChild(CapturePanel);
-  protected readonly captureSaving = computed(() => this.capture()?.saving() ?? false);
-
-  protected captured(count: number, panel: SidePanel): void {
-    this.captureMessage.set(`${count} ${count === 1 ? 'commitment' : 'commitments'} captured.`);
-    panel.dismiss();
-    this.api.refreshWorkspace();
-  }
+  private readonly checking = signal(false);
+  protected readonly error = signal('');
+  protected readonly canEnter = computed(() => {
+    const status = this.auth.status();
+    return status?.enabled === false || status?.authenticated === true;
+  });
 
   ngOnInit(): void {
-    this.api.preferences.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: ({ display_name }) => this.displayName.set(display_name),
-      error: () => this.displayName.set(null),
-    });
-    this.infrastructure
-      .getVersion()
-      .pipe(takeUntilDestroyed(this.destroyRef))
+    this.check();
+  }
+
+  protected check(): void {
+    if (this.checking()) return;
+    this.error.set('');
+    this.checking.set(true);
+    this.auth
+      .check()
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.checking.set(false)),
+      )
       .subscribe({
-        next: ({ version }) => this.version.set(version.slice(0, 7)),
-        error: () => this.version.set(null),
+        error: (error: unknown) =>
+          this.error.set(`Could not check access. ${apiErrorMessage(error)}`),
       });
   }
 }

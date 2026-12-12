@@ -1,0 +1,38 @@
+<main class="access-check">
+  <section class="access-panel" aria-labelledby="login-heading">
+    <div class="access-brand">
+      <span class="access-mark"><app-icon name="compass" /></span>
+      <div>
+        <h1 id="login-heading">Ready Room</h1>
+        <p class="muted">Stay ahead of the day.</p>
+      </div>
+    </div>
+    @if (auth.expired()) {
+      <p class="feedback" role="status">Your session expired. Sign in again to continue.</p>
+    }
+    <form class="form-fields" (submit)="submit($event)">
+      <label for="access-code">Access code</label>
+      <input
+        #code
+        id="access-code"
+        type="password"
+        autocomplete="off"
+        required
+        maxlength="256"
+        [readOnly]="submitting()"
+        [attr.aria-invalid]="error() ? 'true' : null"
+        [attr.aria-describedby]="error() ? 'access-error' : null"
+      />
+      @if (error()) {
+        <p class="feedback error" id="access-error" role="alert">{{ error() }}</p>
+      }
+      @if (submitting()) {
+        <p class="muted form-note" role="status">Signing in…</p>
+      }
+      <button class="button primary" type="submit" [disabled]="submitting()">
+        Enter Ready Room
+      </button>
+    </form>
+    <p class="muted form-note">Private demonstration</p>
+  </section>
+</main>

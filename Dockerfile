@@ -31,4 +31,4 @@ EXPOSE 8080
 
 ARG BUILD_SHA=local
 ENV BUILD_SHA=${BUILD_SHA}
-CMD ["sh", "-c", "python -m alembic -c backend/alembic.ini upgrade head && exec python -m uvicorn backend.src.web:app --host 0.0.0.0 --port \"${PORT:-8080}\""]
+CMD ["sh", "-c", "python -m alembic -c backend/alembic.ini upgrade head && exec python -m uvicorn backend.src.web:app --workers 1 --no-proxy-headers --host 0.0.0.0 --port \"${PORT:-8080}\""]

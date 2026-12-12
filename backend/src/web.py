@@ -7,7 +7,6 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
 
-from .api.dependencies import database_lifespan
 from .main import app as api
 
 
@@ -28,7 +27,7 @@ frontend = Path(__file__).resolve().parents[2] / "frontend/dist/frontend/browser
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # The mounted API's lifespan doesn't run automatically.
-    async with database_lifespan(api):
+    async with api.router.lifespan_context(api):
         yield
 
 

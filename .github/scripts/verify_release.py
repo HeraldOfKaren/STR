@@ -5,7 +5,11 @@ import json
 import re
 import subprocess
 import time
+from contextlib import closing
 from dataclasses import dataclass
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
+from http.cookies import SimpleCookie
+from os import getenv
 from urllib.parse import urlsplit
 
 
@@ -76,6 +80,18 @@ def counter_value(probe_result: Probe) -> int | None:
     return None
 
 
+def auth_enabled(probe_result: Probe) -> bool | None:
+    body = probe_result.json()
+    if (
+        probe_result.status == "200"
+        and isinstance(body, dict)
+        and type(body.get("enabled")) is bool
+        and body.get("authenticated") is False
+    ):
+        return body["enabled"]
+    return None
+
+
 def wait_for_release(base_url: str, expected_sha: str, deadline: float, *, public: bool) -> bool:
     observed_version = "unavailable"
     statuses = {}
@@ -95,12 +111,17 @@ def wait_for_release(base_url: str, expected_sha: str, deadline: float, *, publi
             if not public:
                 return True
             frontend = probe(base_url, "/", deadline)
+            auth = probe(base_url, "/api/auth/status", deadline)
             counter = probe(base_url, "/api/counter", deadline)
-            statuses.update(frontend=frontend.status, counter=counter.status)
+            statuses.update(frontend=frontend.status, auth=auth.status, counter=counter.status)
+            enabled = auth_enabled(auth)
             if (
                 frontend.status == "200"
                 and b"<app-root" in frontend.body
-                and counter_value(counter) is not None
+                and (
+                    (enabled is True and counter.status == "401")
+                    or (enabled is False and counter_value(counter) is not None)
+                )
             ):
                 return True
 
@@ -122,6 +143,12 @@ def smoke_test(base_url: str, deadline: float) -> bool:
     if frontend.status != "200" or b"<app-root" not in frontend.body:
         print(f"Angular frontend check failed (HTTP {frontend.status}).")
         return False
+    enabled = auth_enabled(probe(base_url, "/api/auth/status", deadline))
+    if enabled is None:
+        print("Authentication status check failed.")
+        return False
+    if enabled:
+        return authenticated_smoke(base_url, deadline)
 
     for method, path, expected in (
         ("GET", "/api/counter", 0),
@@ -133,6 +160,50 @@ def smoke_test(base_url: str, deadline: float) -> bool:
         if value != expected:
             print(f"{method} {path}: expected {expected}, got {value} (HTTP {result.status}).")
             return False
+    return True
+
+
+def authenticated_smoke(base_url: str, deadline: float) -> bool:
+    code = getenv("DEMO_ACCESS_CODE")
+    if not code:
+        print("Authenticated local smoke requires a temporary DEMO_ACCESS_CODE.")
+        return False
+    if probe(base_url, "/api/counter", deadline).status != "401":
+        print("The unauthenticated counter was not rejected.")
+        return False
+    url = urlsplit(base_url)
+    connection = HTTPSConnection if url.scheme == "https" else HTTPConnection
+    try:
+        with closing(
+            connection(url.hostname, url.port, timeout=min(5, deadline - time.monotonic()))
+        ) as client:
+            client.request(
+                "POST",
+                url.path + "/api/auth/login",
+                json.dumps({"access_code": code}),
+                {"Content-Type": "application/json"},
+            )
+            login = client.getresponse()
+            cookie = SimpleCookie(login.getheader("Set-Cookie", ""))
+            login.read()
+            session = cookie.get("ready_room_session")
+            if login.status != 200 or not session:
+                print(f"Local sign-in failed (HTTP {login.status}).")
+                return False
+            headers = {"Cookie": f"{session.key}={session.coded_value}"}
+            for method, path, expected in (
+                ("GET", "/api/counter", 0),
+                ("POST", "/api/counter/increment", 1),
+                ("GET", "/api/counter", 1),
+            ):
+                client.request(method, url.path + path, headers=headers)
+                result = client.getresponse()
+                if counter_value(Probe(str(result.status), result.read())) != expected:
+                    print(f"{method} {path}: expected {expected} (HTTP {result.status}).")
+                    return False
+    except OSError, HTTPException, ValueError:
+        print("Authenticated local smoke could not complete.")
+        return False
     return True
 
 

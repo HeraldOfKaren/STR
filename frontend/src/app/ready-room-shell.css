@@ -267,3 +267,10 @@ footer span {
     padding-inline: 16px;
   }
 }
+.sign-out {
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  min-height: 30px;
+}

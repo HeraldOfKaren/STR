@@ -109,6 +109,17 @@ jobs:
         if: failure()
         run: docker logs str-test || true
 
+      - name: Verify the counter with access control enabled
+        run: |
+          DEMO_ACCESS_CODE=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
+          SESSION_SIGNING_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')
+          export DEMO_ACCESS_CODE SESSION_SIGNING_KEY
+          trap 'docker rm -f str-auth-test >/dev/null 2>&1 || true' EXIT
+          docker run --rm -d --name str-auth-test -p 127.0.0.1:8081:8080 \
+            -e ACCESS_CONTROL_ENABLED=true -e SESSION_COOKIE_SECURE=false \
+            -e DEMO_ACCESS_CODE -e SESSION_SIGNING_KEY "$IMAGE:$GITHUB_SHA"
+          python3 .github/scripts/verify_release.py smoke http://127.0.0.1:8081 "$GITHUB_SHA" --timeout 60
+
       - name: Remove test container and volume
         if: always()
         run: |

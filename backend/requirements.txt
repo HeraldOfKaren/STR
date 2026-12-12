@@ -1,5 +1,6 @@
 alembic==1.20.1
 fastapi==0.166.0
+itsdangerous==2.2.0
 openai==3.66.0
 pydantic==2.14.4
 SQLAlchemy==2.0.59

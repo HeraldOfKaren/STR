@@ -10,7 +10,7 @@ From the repository root in PowerShell, install the dependencies, apply migratio
 New-Item -ItemType Directory -Force data | Out-Null
 .\backend\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
 .\backend\.venv\Scripts\python.exe -m alembic -c backend/alembic.ini upgrade head
-.\backend\.venv\Scripts\python.exe -m uvicorn backend.src.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend/src
+.\backend\.venv\Scripts\python.exe -m uvicorn backend.src.main:app --no-proxy-headers --host 127.0.0.1 --port 8000 --reload --reload-dir backend/src
 ```
 
 For example, set `$env:DATABASE_URL = 'sqlite:///data/str-dev.db'` from the repository root to use a separate SQLite file. See [Quality checks](#quality-checks) for the backend test command.
@@ -28,13 +28,35 @@ On first startup with an empty domain database, Ready Room initializes a fiction
 | Captures | `POST /api/captures`, `GET /api/captures/{id}` |
 | Preferences | `GET` and `PATCH /api/preferences` |
 
-Docker exposes the OpenAPI UI at `/api/docs`. In standalone FastAPI development, omit `/api` from the endpoints above. Commitment lists accept `status`, `commitment_type`, `search`, `from_at`, and `to_at`. Date filters include overlapping fixed intervals and flexible deadlines within the bounds. Undated work appears in unbounded lists. Results sort by start or deadline, with undated work last and ID breaking ties.
+Docker serves the OpenAPI UI at `/api/docs`, behind sign-in when access control is enabled. In standalone FastAPI development, omit `/api` from the endpoints above. Commitment lists accept `status`, `commitment_type`, `search`, `from_at`, and `to_at`. Date filters include overlapping fixed intervals and flexible deadlines within the bounds. Undated work appears in unbounded lists. Results sort by start or deadline, with undated work last and ID breaking ties.
 
 Fixed commitments require a start and end. Flexible commitments require an effort estimate and may be undated. Progress changes only on explicit updates, and remaining effort is calculated from progress. Completion, cancellation, and OBE (Overcome by Events) retain records and are terminal for progress. Marking an open or in-progress commitment OBE preserves its progress, deadline, and capture link without setting a completion timestamp. Use `status=OBE` to find these records. Captures retain the original source text and may link to more than one commitment.
 
 API timestamps require a UTC offset and are returned in UTC. SQLite stores UTC instants without an offset. Preferences and recurrence times use local wall time in the configured IANA timezone. Defaults are `America/Denver`, Monday–Friday (weekday values `0`–`4`), 08:00–17:00, and a 20% capacity reserve. These are demonstration settings. For daylight saving transitions, recurrence times use the first occurrence of a repeated local time and move forward across a skipped local time.
 
 Daily, weekly, monthly, and quarterly recurrences generate from their anchor within the next 30 local calendar dates, including today. Monthly and quarterly patterns clamp to the last day of shorter months, then return to the anchor day when possible. A fixed occurrence starts at `local_time` and has the configured duration in elapsed minutes. A flexible occurrence is due at `local_time`. Set `active` through `PATCH` to pause or resume generation. Edits, reactivation, and timezone changes apply to newly generated dates. Existing occurrences and their histories are retained, and days outside the rolling window are not backfilled.
+
+## Demonstration access control
+
+Local startup and the default Docker command open My Scan without signing in. To protect a demonstration, set the following server-side environment variables before starting the app. Startup validates the enabled configuration.
+
+| Variable | Value |
+| --- | --- |
+| `ACCESS_CONTROL_ENABLED` | `true` on Render. Defaults to `false`. |
+| `DEMO_ACCESS_CODE` | A randomly generated shared code, 16–256 characters. |
+| `SESSION_SIGNING_KEY` | A separate randomly generated signing secret of at least 43 characters. |
+| `DEMO_APP_ORIGIN` | On Render, the exact public HTTPS origin, such as `https://ready-room.example.com`. Use one origin with no path or trailing slash. |
+| `SESSION_TTL_SECONDS` | Session lifetime in seconds, default `86400` (24 hours). |
+| `SESSION_COOKIE_SECURE` | Defaults to `true`. Keep it `true` on Render. Set `false` only for local HTTP testing. |
+| `AI_CAPTURE_ENABLED` | Keep at `false` on Render until access control has been deployed and verified. |
+
+Generate separate values in a password manager or use Python’s `secrets.token_urlsafe(24)` for the code and `secrets.token_urlsafe(48)` for the signing key. Enter them in Render’s environment settings. For local Docker, pass the variables at runtime with `docker run -e NAME` after setting them in your shell environment. For the Angular development proxy, use the browser’s loopback URL, such as `http://localhost:4200`, and set `SESSION_COOKIE_SECURE=false`. Same-origin loopback requests work without an explicit `DEMO_APP_ORIGIN`.
+
+The session is an expiring, signed, HttpOnly, SameSite=Strict cookie. Changing either secret invalidates all earlier sessions. Signing out clears the browser cookie. The server keeps no per-session revocation list, so a previously copied cookie can still work until expiration or credential rotation.
+
+Login allows five failed attempts per connection peer and 60 attempts across the process in a rolling five-minute window. Forwarded IP headers are ignored in Docker, so visitors behind the same Render proxy may share a limit. Limits reset on process restart and are per worker. The demo runs one process. This shared-code setup is intended for a single-user demonstration. Production multi-user authentication is outside its scope.
+
+Hosted release verification checks public health, the exact build SHA, Angular bootstrap, and authentication status. With access control enabled it expects an unauthenticated counter read to return `401`. Local CI also signs in to a disposable container with temporary credentials and checks the counter mutation. Hosting verification requires no demonstration credentials.
 
 ## Using Ready Room
 

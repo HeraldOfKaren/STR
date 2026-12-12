@@ -87,6 +87,8 @@ describe('Ready Room product routes', () => {
     router = TestBed.inject(Router);
     page = fixture.nativeElement;
     fixture.detectChanges();
+    http.expectOne('/api/auth/status').flush({ enabled: false, authenticated: false });
+    fixture.detectChanges();
     http.expectOne('/api/preferences').flush(preferences);
     http.expectOne('/api/version').flush({ version: 'local' });
     // jsdom does not implement the native dialog methods used by Chrome.

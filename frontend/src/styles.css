@@ -412,6 +412,9 @@ fieldset.proposal {
   }
 }
 @media print {
+  app-ready-room-shell {
+    display: block !important;
+  }
   .sidebar,
   .skip-link,
   footer,
@@ -433,4 +436,41 @@ fieldset.proposal {
     max-width: none;
     padding: 0 !important;
   }
+}
+.access-check {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.access-panel {
+  display: grid;
+  gap: 20px;
+  width: min(100%, 380px);
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.access-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.access-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--navigation);
+  color: var(--surface);
+  font-size: 28px;
+}
+.access-panel form {
+  gap: 8px;
+}
+.access-panel form .button {
+  margin-top: 4px;
 }

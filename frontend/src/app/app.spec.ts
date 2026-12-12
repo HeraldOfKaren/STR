@@ -22,6 +22,10 @@ describe('App', () => {
   it('should retain system verification on the diagnostics route', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/auth/status')
+      .flush({ enabled: false, authenticated: false });
+    fixture.detectChanges();
     await TestBed.inject(Router).navigateByUrl('/diagnostics');
     fixture.detectChanges();
 
@@ -42,6 +46,10 @@ describe('App', () => {
 
   it('opens the Scan at the root and requests a new assessment after returning', async () => {
     const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/auth/status')
+      .flush({ enabled: false, authenticated: false });
     fixture.detectChanges();
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/');
