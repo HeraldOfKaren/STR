@@ -1,4 +1,14 @@
 # Ready Room (STR)
+## Quick start
+Prerequisite: Docker installed and running.
+
+From the root of the cloned repository, execute:
+docker build -t ready-room . && docker run --rm -p 127.0.0.1:8000:8080 ready-room
+
+Open http://localhost:8000 in your browser.
+
+The application automatically initializes its database and populates it with fictional demonstration data.
+
 
 ## Database and local development
 
