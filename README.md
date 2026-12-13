@@ -3,12 +3,14 @@
 Prerequisite: Docker installed and running.
 
 From the root of the cloned repository, execute:
-docker build -t ready-room . && docker run --rm -p 127.0.0.1:8000:8080 ready-room
+docker build -t ready-room . && docker run --rm -p 127.0.0.1:8000:8080 ready-room (Power Shell 7+)
+docker build -t ready-room .; if ($LASTEXITCODE -eq 0) { docker run --rm -p 127.0.0.1:8000:8080 ready-room } (Power Shell < 7)
 
 Open http://localhost:8000 in your browser.
 
 The application automatically initializes its database and populates it with fictional demonstration data.
 
+NOTE: The AI Parsing of "Capture" text does not function with this "one-line" local run ability.
 
 ## Database and local development
 
